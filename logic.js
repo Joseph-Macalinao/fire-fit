@@ -51,7 +51,55 @@ export function merge(a, b) {
   }
   const live = [...metrics.values()].filter(m => !gone.has(m.id));
   const ids = new Set(live.map(m => m.id));
-  const entries = new Map();
-  for (const e of [...a.entries, ...b.entries]) if (!gone.has(e.id) && ids.has(e.metricId)) entries.set(e.id, e);
-  return { metrics: live, entries: [...entries.values()], deleted };
+  const union = key => {
+    const byId = new Map();
+    for (const x of [...(a[key] || []), ...(b[key] || [])]) if (!gone.has(x.id)) byId.set(x.id, x);
+    return [...byId.values()];
+  };
+  return { metrics: live, entries: union('entries').filter(e => ids.has(e.metricId)), workouts: union('workouts'), deleted };
+}
+
+// ---------- workouts ----------
+// Weekly set targets for a 3x/week full-body plan, weighted toward fireground work (carries, conditioning).
+export const GROUPS = [
+  { id: 'legs', label: 'Legs', target: 10, exercises: ['Back squat', 'Front squat', 'Goblet squat', 'Walking lunges', 'Weighted step-ups', 'Bulgarian split squat', 'Leg press'] },
+  { id: 'hinge', label: 'Posterior chain', target: 8, exercises: ['Deadlift', 'Romanian deadlift', 'Kettlebell swing', 'Hip thrust', 'Good morning'] },
+  { id: 'push', label: 'Push', target: 10, exercises: ['Bench press', 'Overhead press', 'Push-ups', 'Dips', 'Incline DB press'] },
+  { id: 'pull', label: 'Pull', target: 10, exercises: ['Pull-ups', 'Barbell row', 'DB row', 'Lat pulldown', 'Face pulls'] },
+  { id: 'core', label: 'Core', target: 8, exercises: ['Plank', 'Hanging leg raise', 'Pallof press', 'Ab wheel', 'Dead bug'] },
+  { id: 'carry', label: 'Carries & grip', target: 4, exercises: ['Farmer carry', 'Sandbag carry', 'Sled drag', 'Dead hang'] },
+  { id: 'cardio', label: 'Conditioning', target: 3, exercises: ['Stair climber (vest)', 'Run', 'Rower intervals', 'Sled push', 'Bike intervals'] },
+];
+const norm = s => String(s).trim().toLowerCase();
+export const groupOf = name => GROUPS.find(g => g.exercises.some(e => norm(e) === norm(name)))?.id ?? null;
+
+const shift = (dateStr, days) => { const d = new Date(dateStr + 'T12:00'); d.setDate(d.getDate() + days); return d.toLocaleDateString('en-CA'); };
+export const weekStart = dateStr => shift(dateStr, -((new Date(dateStr + 'T12:00').getDay() + 6) % 7)); // Monday
+
+// Groups ranked by what needs work: lowest share of weekly target first,
+// pushed back if trained today or yesterday so it can recover.
+export function recommend(workouts, today) {
+  const start = weekStart(today), yesterday = shift(today, -1);
+  const done = {}, recent = {};
+  for (const w of workouts) for (const x of w.exercises) {
+    if (w.date >= start && w.date <= today) done[x.group] = (done[x.group] || 0) + x.sets;
+    if (w.date >= yesterday && w.date <= today) recent[x.group] = true;
+  }
+  return GROUPS.map(g => {
+    const d = done[g.id] || 0, ratio = d / g.target;
+    return { ...g, done: d, ratio, recent: !!recent[g.id], score: ratio + (recent[g.id] ? 0.5 : 0) };
+  }).sort((a, b) => a.score - b.score);
+}
+
+// A starter session: one exercise for each of the n groups furthest behind, rotating
+// to one not done yet this week, prefilled with the numbers from last time.
+export function suggestSession(workouts, today, n = 4) {
+  const start = weekStart(today);
+  const rows = workouts.filter(w => w.date <= today).sort((a, b) => a.date.localeCompare(b.date)).flatMap(w => w.exercises.map(x => ({ ...x, date: w.date })));
+  return recommend(workouts, today).filter(r => r.ratio < 1).slice(0, n).map(g => {
+    const usedThisWeek = new Set(rows.filter(x => x.date >= start).map(x => norm(x.name)));
+    const name = g.exercises.find(e => !usedThisWeek.has(norm(e))) ?? g.exercises[0];
+    const last = rows.filter(x => norm(x.name) === norm(name)).at(-1);
+    return { name, group: g.id, sets: last?.sets ?? (g.id === 'cardio' ? 1 : 3), reps: last?.reps ?? '', weight: last?.weight ?? null };
+  });
 }
