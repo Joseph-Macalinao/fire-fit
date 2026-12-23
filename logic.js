@@ -53,23 +53,34 @@ export function merge(a, b) {
   const ids = new Set(live.map(m => m.id));
   const union = key => {
     const byId = new Map();
-    for (const x of [...(a[key] || []), ...(b[key] || [])]) if (!gone.has(x.id)) byId.set(x.id, x);
+    for (const x of [...(a[key] || []), ...(b[key] || [])]) {
+      const cur = byId.get(x.id);
+      if (!gone.has(x.id) && (!cur || (x.updated || 0) > (cur.updated || 0))) byId.set(x.id, x);
+    }
     return [...byId.values()];
   };
-  return { metrics: live, entries: union('entries').filter(e => ids.has(e.metricId)), workouts: union('workouts'), deleted };
+  return { metrics: live, entries: union('entries').filter(e => ids.has(e.metricId)), workouts: union('workouts'), cardio: union('cardio'), deleted };
 }
 
 // ---------- workouts ----------
 // Weekly set targets for a 3x/week full-body plan, weighted toward fireground work (carries, conditioning).
 export const GROUPS = [
-  { id: 'legs', label: 'Legs', target: 10, exercises: ['Back squat', 'Front squat', 'Goblet squat', 'Walking lunges', 'Weighted step-ups', 'Bulgarian split squat', 'Leg press'] },
-  { id: 'hinge', label: 'Posterior chain', target: 8, exercises: ['Deadlift', 'Romanian deadlift', 'Kettlebell swing', 'Hip thrust', 'Good morning'] },
-  { id: 'push', label: 'Push', target: 10, exercises: ['Bench press', 'Overhead press', 'Push-ups', 'Dips', 'Incline DB press'] },
-  { id: 'pull', label: 'Pull', target: 10, exercises: ['Pull-ups', 'Barbell row', 'DB row', 'Lat pulldown', 'Face pulls'] },
-  { id: 'core', label: 'Core', target: 8, exercises: ['Plank', 'Hanging leg raise', 'Pallof press', 'Ab wheel', 'Dead bug'] },
-  { id: 'carry', label: 'Carries & grip', target: 4, exercises: ['Farmer carry', 'Sandbag carry', 'Sled drag', 'Dead hang'] },
-  { id: 'cardio', label: 'Conditioning', target: 3, exercises: ['Stair climber (vest)', 'Run', 'Rower intervals', 'Sled push', 'Bike intervals'] },
+  { id: 'legs', label: 'Legs', target: 10, exercises: ['Back squat', 'Front squat', 'Goblet squat', 'Walking lunges', 'Weighted step-ups', 'Bulgarian split squat', 'Box squat',
+    'Reverse lunges', 'Leg press', 'Box jumps', 'Wall sit', 'Leg extension', 'Calf raises'] },
+  { id: 'hinge', label: 'Posterior chain', target: 8, exercises: ['Deadlift', 'Trap bar deadlift', 'Romanian deadlift', 'Kettlebell swing', 'Hip thrust', 'Single-leg RDL',
+    'Power clean', 'Good morning', 'Glute bridge', 'Back extension', 'Hamstring curl', 'Tire flip'] },
+  { id: 'push', label: 'Push', target: 10, exercises: ['Bench press', 'Overhead press', 'Push-ups', 'Incline DB press', 'Dips', 'Push press', 'DB bench press',
+    'Incline bench press', 'DB shoulder press', 'Landmine press', 'Weighted push-ups', 'Lateral raises', 'Tricep pushdown', 'Skull crushers'] },
+  { id: 'pull', label: 'Pull', target: 10, exercises: ['Pull-ups', 'Barbell row', 'DB row', 'Lat pulldown', 'Chin-ups', 'Seated cable row', 'Inverted row',
+    'Weighted pull-ups', 'Face pulls', 'Rope climb', 'Rear delt fly', 'Bicep curls', 'Hammer curls'] },
+  { id: 'core', label: 'Core', target: 8, exercises: ['Plank', 'Hanging leg raise', 'Pallof press', 'Ab wheel', 'Dead bug', 'Side plank', 'Turkish get-up',
+    'Hanging knee raise', 'Hollow hold', 'Russian twist', 'Cable crunch', 'Bird dog', 'Sit-ups'] },
+  { id: 'carry', label: 'Carries & grip', target: 4, exercises: ['Farmer carry', 'Sandbag carry', 'Sled drag', 'Dead hang', 'Suitcase carry', 'Front rack carry',
+    'Hose drag', 'Dummy drag', 'Overhead carry', 'Plate pinch', 'Wrist roller'] },
+  { id: 'cardio', label: 'Conditioning', target: 3, exercises: ['Sled push', 'Battle ropes', 'Sledgehammer strikes', 'Assault bike sprints', 'Burpees',
+    'Rower intervals', 'Stair climber (vest)', 'Jump rope'] },
 ];
+export const CARDIO_TYPES = ['Run', 'Stair climber', 'Stair climber (weighted vest)', 'Incline walk', 'Ruck', 'Rower', 'Bike', 'Assault bike', 'Swim', 'Elliptical', 'Jump rope', 'Sled work'];
 const norm = s => String(s).trim().toLowerCase();
 export const groupOf = name => GROUPS.find(g => g.exercises.some(e => norm(e) === norm(name)))?.id ?? null;
 
@@ -78,7 +89,8 @@ export const weekStart = dateStr => shift(dateStr, -((new Date(dateStr + 'T12:00
 
 // Groups ranked by what needs work: lowest share of weekly target first,
 // pushed back if trained today or yesterday so it can recover.
-export function recommend(workouts, today) {
+export function recommend(workouts, today, cardio = []) {
+  workouts = workouts.concat(cardio.map(c => ({ date: c.date, exercises: [{ group: 'cardio', sets: 1 }] })));
   const start = weekStart(today), yesterday = shift(today, -1);
   const done = {}, recent = {};
   for (const w of workouts) for (const x of w.exercises) {
@@ -93,13 +105,29 @@ export function recommend(workouts, today) {
 
 // A starter session: one exercise for each of the n groups furthest behind, rotating
 // to one not done yet this week, prefilled with the numbers from last time.
-export function suggestSession(workouts, today, n = 4) {
+export function suggestSession(workouts, today, n = 4, cardio = []) {
   const start = weekStart(today);
   const rows = workouts.filter(w => w.date <= today).sort((a, b) => a.date.localeCompare(b.date)).flatMap(w => w.exercises.map(x => ({ ...x, date: w.date })));
-  return recommend(workouts, today).filter(r => r.ratio < 1).slice(0, n).map(g => {
+  // Conditioning is left out: that's what the cardio log is for.
+  return recommend(workouts, today, cardio).filter(r => r.ratio < 1 && r.id !== 'cardio').slice(0, n).map(g => {
     const usedThisWeek = new Set(rows.filter(x => x.date >= start).map(x => norm(x.name)));
     const name = g.exercises.find(e => !usedThisWeek.has(norm(e))) ?? g.exercises[0];
     const last = rows.filter(x => norm(x.name) === norm(name)).at(-1);
     return { name, group: g.id, sets: last?.sets ?? (g.id === 'cardio' ? 1 : 3), reps: last?.reps ?? '', weight: last?.weight ?? null };
   });
+}
+
+// ---------- cardio ----------
+// "30" = 30 minutes, "28:30" = 28 min 30 s, "1:05:00" = 1 h 5 min. Returns seconds.
+export const parseDuration = text => String(text).includes(':') ? parseValue(text, true) : parseValue(text, false) * 60;
+export const pace = c => c.distance > 0 ? c.seconds / c.distance : null; // seconds per mile
+
+// Totals for the last n weeks (oldest first), Monday-start weeks.
+export function cardioWeeks(cardio, today, n = 8) {
+  const weeks = Array.from({ length: n }, (_, i) => ({ start: shift(weekStart(today), -7 * (n - 1 - i)), minutes: 0, miles: 0, sessions: 0 }));
+  for (const c of cardio) {
+    const w = weeks.find(w => c.date >= w.start && c.date < shift(w.start, 7));
+    if (w) { w.minutes += c.seconds / 60; w.miles += c.distance || 0; w.sessions++; }
+  }
+  return weeks;
 }
