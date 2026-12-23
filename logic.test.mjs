@@ -129,13 +129,13 @@ assert.equal(sinceStart([e('2026-11-01', 200), e('2026-12-01', 195)], null).bett
 const A = (date, x) => W(date, date, [x]);
 const sq = (date, sets, reps, weight) => A(date, { name: 'Back squat', group: 'legs', sets, reps, weight });
 assert.equal(advise([], 'Back squat'), null);
-assert.deepEqual(advise([sq('2026-12-01', 4, '5', 205)], 'Back squat').next, { sets: 4, reps: '5', weight: 215 }); // lower body +10
-assert.deepEqual(advise([A('2026-12-01', { name: 'Bench press', group: 'push', sets: 3, reps: '8', weight: 155 })], 'Bench press').next, { sets: 3, reps: '9', weight: 155 });
-assert.deepEqual(advise([A('2026-12-01', { name: 'Bench press', group: 'push', sets: 3, reps: '12', weight: 155 })], 'Bench press').next, { sets: 3, reps: '8', weight: 160 });
+assert.deepEqual(advise([sq('2026-12-01', 4, '5', 205)], 'Back squat').next, { sets: 4, reps: '5', weight: 210 }); // every rep done -> +5
+assert.deepEqual(advise([A('2026-12-01', { name: 'Bench press', group: 'push', sets: 3, reps: '8', weight: 155 })], 'Bench press').next, { sets: 3, reps: '8', weight: 160 });
+assert.deepEqual(advise([A('2026-12-01', { name: 'Bench press', group: 'push', sets: 3, reps: '6', weight: 155 })], 'Bench press', 'push', '8').next, { sets: 3, reps: '8', weight: 155 }); // short of plan's 8 -> hold
 assert.equal(advise([A('2026-12-01', { name: 'DB row', group: 'pull', sets: 3, reps: '5', weight: 60 })], 'DB row').next.weight, 65);
 // reps dropped at the same weight -> hold
-const held = advise([sq('2026-12-01', 4, '8', 205), sq('2026-12-08', 4, '6', 205)], 'Back squat');
-assert.deepEqual(held.next, { sets: 4, reps: '6', weight: 205 }); assert.match(held.why, /hold/);
+const held = advise([sq('2026-12-08', 3, '6', 205)], 'Back squat', 'legs', '8');
+assert.deepEqual(held.next, { sets: 3, reps: '8', weight: 205 }); assert.match(held.why, /stay at 205/);
 assert.equal(advise([sq('2026-12-01', 4, '5', 185), sq('2026-12-08', 4, '5', 205)], 'back SQUAT').last.weight, 205); // latest, any case
 assert.match(advise([A('2026-12-01', { name: 'Farmer carry', group: 'carry', sets: 3, reps: '40 yd', weight: 70 })], 'Farmer carry').why, /beat/);
 assert.deepEqual(advise([A('2026-12-01', { name: 'Plank', group: 'core', sets: null, reps: '', weight: null })], 'Plank').next, { sets: null, reps: '', weight: null });
@@ -166,14 +166,19 @@ assert.equal(setsText({ sets: 3, reps: '5' }), null);
 // charts and advice read the summary
 const wps = [W('p', '2026-12-01', [{ name: 'Back squat', group: 'legs', ...summarizeSets(sl), setList: sl }])];
 assert.equal(exerciseSeries(wps)[0].points[0].value, 245);
-assert.deepEqual(advise(wps, 'Back squat').next, { sets: 4, reps: '3', weight: 255,
-  setList: [{ reps: '5', weight: 235 }, { reps: '5', weight: 245 }, { reps: '3', weight: 255 }, { reps: '8', weight: 215 }] }); // every set steps up
+assert.deepEqual(advise(wps, 'Back squat').next, { sets: 4, reps: '3', weight: 250,
+  setList: [{ reps: '5', weight: 230 }, { reps: '5', weight: 240 }, { reps: '3', weight: 250 }, { reps: '8', weight: 210 }] }); // every set +5
+const missed = [{ reps: '8', weight: 185 }, { reps: '8', weight: 185 }, { reps: '6', weight: 185 }];
+const am = advise([W('m', '2026-12-01', [{ name: 'Bench press', group: 'push', ...summarizeSets(missed), setList: missed }])], 'Bench press', 'push', '8');
+assert.equal(am.next.weight, 185); assert.deepEqual(am.next.setList.map(x => x.reps), ['8', '8', '8']); // last set short -> hold, aim for 8s
+const ap = advise([A('2026-12-01', { name: 'Assisted pull-up', group: 'pull', sets: 4, reps: '6', weight: 90 })], 'Assisted pull-up', 'pull', '6');
+assert.equal(ap.next.weight, 85); assert.match(ap.why, /less assistance/);
 const bw = [{ reps: '10', weight: null }, { reps: '8', weight: null }];
 assert.deepEqual(advise([W('q', '2026-12-01', [{ name: 'Pull-ups', group: 'pull', ...summarizeSets(bw), setList: bw }])], 'Pull-ups').next.setList,
   [{ reps: '11', weight: null }, { reps: '9', weight: null }]); // bodyweight: a rep on each set
 const hi = [{ reps: '12', weight: 100 }, { reps: '10', weight: 100 }];
 assert.deepEqual(advise([W('h', '2026-12-01', [{ name: 'Bench press', group: 'push', ...summarizeSets(hi), setList: hi }])], 'Bench press').next.setList,
-  [{ reps: '8', weight: 105 }, { reps: '10', weight: 105 }]); // 12+ -> heavier, back to 8
+  [{ reps: '12', weight: 100 }, { reps: '10', weight: 100 }]); // 10 < top-set 12 -> hold
 console.log('per-set tests passed');
 
 // many exercises/sets for one area in one workout still count once
@@ -181,3 +186,52 @@ const one = recommend([W('z', '2026-12-22', [{ name: 'Back squat', group: 'legs'
 assert.equal(one.find(g => g.id === 'legs').done, 1);
 assert.equal(one.find(g => g.id === 'core').done, 1);
 console.log('per-workout counting tests passed');
+
+import { planFor, planWeek, shinStatus, caffeineCheck, WEEK_PLAN } from './logic.js';
+const st = { planStart: '2026-12-21', days: 5, sled: false };
+assert.equal(planWeek('2026-12-21', st.planStart), 1); assert.equal(planWeek('2026-12-28', st.planStart), 2); assert.equal(planWeek('2026-12-27', st.planStart), 1);
+assert.equal(planFor('2026-12-21', st).title, 'Full Body A'); // Monday
+assert.deepEqual(planFor('2026-12-21', st).items.map(i => i.name), ['Back squat', 'Bench press', 'Row', 'Farmer carry']);
+assert.equal(planFor('2026-12-22', st).items[0].type, 'Bike'); // Tue easy cardio on 5-day weeks
+assert.ok(planFor('2026-12-22', { ...st, days: 4 }).skipped); // skipped on 4-day weeks
+assert.equal(planFor('2026-12-26', st).items[0].rounds, 6); // Sat week 1
+assert.equal(planFor('2027-01-09', st).items[0].rounds, 8); // week 3 -> +1 round a week
+assert.equal(planFor('2026-12-25', st).items[0].name, 'Rower intervals'); // no sled -> rower
+assert.equal(planFor('2026-12-25', { ...st, sled: true }).items[0].name, 'Sled push');
+assert.equal(planFor('2026-12-25', { ...st, sled: true }, { latest: { pain: 3 } }).items[0].name, 'Rower intervals'); // shins hurt -> rower
+assert.equal(planFor('2026-12-24', st, { runUnlocked: true }).items[0].type, 'Run'); // Thu becomes run intervals once unlocked
+assert.equal(planFor('2026-12-22', st, { runUnlocked: true }).items[0].type, 'Run');
+assert.ok(planFor('2026-12-27', st).rest);
+assert.equal(Object.keys(WEEK_PLAN).length, 7);
+
+const S = (date, pain, extra = {}) => ({ id: 'shin-' + date, date, pain, ...extra });
+const days = (from, n, pain) => Array.from({ length: n }, (_, i) => { const d = new Date(from + 'T12:00'); d.setDate(d.getDate() + i); return S(d.toLocaleDateString('en-CA'), pain); });
+assert.deepEqual(shinStatus([], '2026-12-23').stairsUnlocked, false); // nothing logged = locked
+const six = shinStatus(days('2026-12-17', 7, 0).slice(1), '2026-12-23');
+assert.equal(six.streak, 6); assert.ok(six.stairsUnlocked); assert.ok(!six.runUnlocked);
+assert.ok(shinStatus(days('2026-12-17', 7, 0), '2026-12-23').runUnlocked);
+assert.ok(shinStatus(days('2026-12-16', 7, 0), '2026-12-23').runUnlocked); // today not logged yet: streak ends yesterday
+const gap = [...days('2026-12-15', 3, 0), ...days('2026-12-19', 5, 0)]; // missing Dec 18 breaks the streak
+assert.equal(shinStatus(gap, '2026-12-23').streak, 5);
+assert.ok(!shinStatus([S('2026-12-23', 2)], '2026-12-23').stairsUnlocked);
+assert.deepEqual(shinStatus([S('2026-12-23', 3, { spot: true, limp: true })], '2026-12-23').checkIt.length, 2);
+assert.ok(shinStatus(days('2026-12-01', 15, 2), '2026-12-15').checkIt.some(r => /2 weeks/.test(r)));
+assert.ok(!shinStatus(days('2026-12-01', 14, 2), '2026-12-14').checkIt.length);
+assert.ok(shinStatus([...days('2026-12-01', 8, 0), S('2026-12-09', 3)], '2026-12-09').checkIt.some(r => /came back/.test(r)));
+assert.ok(shinStatus([S('2026-12-23', 8, { numb: true })], '2026-12-23').sameDay);
+assert.ok(!shinStatus([S('2026-12-23', 5, { numb: true })], '2026-12-23').sameDay);
+assert.ok(!shinStatus([S('2026-12-23', 9)], '2026-12-23').sameDay);
+
+assert.deepEqual(caffeineCheck({ energy: 1 }), []);
+assert.deepEqual(caffeineCheck({ coffee: 3 }), []);
+assert.equal(caffeineCheck({ energy: 1, coffee: 1 }).length, 1);
+assert.equal(caffeineCheck({ coffee: 4 }).length, 1);
+assert.match(caffeineCheck({ coffee: 1, lastCaffeine: '16:30' }, '23:00')[0], /6h 30m/);
+assert.deepEqual(caffeineCheck({ coffee: 1, lastCaffeine: '14:00' }, '23:00'), []);
+assert.deepEqual(caffeineCheck({ coffee: 1, lastCaffeine: '17:00' }, '01:00'), []); // bedtime after midnight
+
+// settings and new logs sync; newer settings win
+const ms = merge({ metrics: [], entries: [], settings: { days: 4, updated: 2 }, shin: [S('2026-12-22', 0)], deleted: [] },
+  { metrics: [], entries: [], settings: { days: 5, updated: 1 }, shin: [S('2026-12-23', 1)], daily: [{ id: 'day-x', date: '2026-12-23', protein: 150 }], deleted: [] });
+assert.equal(ms.settings.days, 4); assert.equal(ms.shin.length, 2); assert.equal(ms.daily.length, 1);
+console.log('plan / shin / caffeine tests passed');
