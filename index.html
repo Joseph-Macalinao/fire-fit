@@ -155,8 +155,24 @@
   .advice div { flex:1; } .advice b { color:#ff8a3d; }
   .next { margin-top:10px; font-size:.82rem; background:var(--card2); border-radius:10px; padding:8px 10px; }
   .next b { color:#ff8a3d; } .next small { display:block; color:var(--muted); margin-top:1px; }
-  .base-list { display:flex; flex-direction:column; gap:10px; }
-  .base-row { display:grid; grid-template-columns:1fr 130px; align-items:center; gap:10px; font-size:.9rem; }
+  .srows { display:flex; flex-direction:column; }
+  .srow { padding:12px 0; border-top:1px solid var(--line); }
+  .srow-top { display:flex; justify-content:space-between; align-items:baseline; gap:8px; }
+  .srow-top b { font-size:.95rem; }
+  .gchip { font-size:.75rem; color:var(--muted); white-space:nowrap; } .gchip b { color:var(--text); font-size:.8rem; }
+  .srow-mid { display:flex; align-items:baseline; gap:8px; margin:4px 0 8px; font-size:.9rem; flex-wrap:wrap; }
+  .srow-mid small { color:var(--muted); font-size:.72rem; } .srow-mid .arrow { color:var(--muted); }
+  .srow-mid .chg { margin-left:auto; font-weight:600; font-size:.85rem; }
+  .chg.good, .srow-foot .good { color:var(--good); } .chg.bad, .srow-foot .bad { color:var(--bad); }
+  .srow-foot { display:flex; justify-content:space-between; gap:8px; font-size:.76rem; color:var(--muted); margin-top:6px; flex-wrap:wrap; }
+  .srow-foot b { color:var(--text); }
+  .linkish { border:none; background:none; color:#ff8a3d; padding:0; font-size:.76rem; }
+  .shead { font-size:.68rem; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); font-weight:600; margin:14px 0 2px; }
+  .base-list { display:flex; flex-direction:column; gap:8px; }
+  .base-head { display:grid; grid-template-columns:1fr 92px 92px; gap:8px; font-size:.68rem; letter-spacing:.1em; text-transform:uppercase; color:var(--muted); font-weight:600; margin-top:6px; }
+  .base-row { grid-template-columns:1fr 92px 92px !important; }
+  .base-row .ro { font-size:.9rem; color:var(--muted); text-align:center; }
+  .base-row { display:grid; grid-template-columns:1fr 92px 92px; align-items:center; gap:10px; font-size:.9rem; }
   .base-row small { display:block; color:var(--muted); font-size:.75rem; }
   .sec + .grid { margin-bottom:8px; }
 
@@ -214,7 +230,7 @@
   <section class="panel" id="startPanel">
     <div class="start-head">
       <div><div class="eyebrow">Since you started</div><h2 id="startTitle"></h2><p id="startSub"></p></div>
-      <button class="btn" id="startBtn">Starting stats</button>
+      <button class="btn" id="startBtn">Stats &amp; goals</button>
     </div>
     <div id="startBody"></div>
   </section>
@@ -276,11 +292,13 @@
 </dialog>
 
 <dialog id="baseDlg">
-  <h3>Starting stats</h3>
+  <h3>Starting stats &amp; goals</h3>
   <form id="baseForm">
-    <p class="hint">Where you were when you started training. Fill in what you know; skip the rest.</p>
+    <p class="hint">Where you started, and where you want to get. Fill in what you know; everything is optional.</p>
     <label>Start date <input id="baseDate" type="date" required></label>
     <div class="base-list" id="baseList"></div>
+    <div class="shead">Lift goals</div>
+    <div class="base-list" id="liftList"></div>
     <div class="dlg-actions"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary">Save</button></div>
   </form>
 </dialog>
@@ -351,7 +369,7 @@
 </dialog>
 
 <script type="module">
-import { parseValue, formatValue, progress, trend, merge, GROUPS, groupOf, weekStart, recommend, suggestSession, parseDuration, pace, cardioWeeks, exerciseSeries, sinceStart, advise } from './logic.js';
+import { parseValue, formatValue, progress, trend, merge, GROUPS, groupOf, weekStart, recommend, suggestSession, parseDuration, pace, cardioWeeks, exerciseSeries, sinceStart, advise, outlook } from './logic.js';
 
 const KEY = 'fireFitTracker', TOKEN_KEY = 'fireFitToken', GIST_KEY = 'fireFitGist';
 const GIST_DESC = 'Fire Fit Tracker sync', GIST_FILE = 'fire-fit.json';
@@ -376,11 +394,11 @@ function load() {
     const d = JSON.parse(localStorage.getItem(KEY));
     if (Array.isArray(d?.metrics) && Array.isArray(d?.entries)) {
       if (!d.deleted) { d.deleted = []; if (!d.entries.length) d.pristine = true; } // data from before sync existed
-      d.workouts ||= []; d.cardio ||= [];
+      d.workouts ||= []; d.cardio ||= []; d.liftGoals ||= [];
       return d;
     }
   } catch {}
-  return { metrics: structuredClone(DEFAULT_METRICS), entries: [], workouts: [], cardio: [], deleted: [], pristine: true };
+  return { metrics: structuredClone(DEFAULT_METRICS), entries: [], workouts: [], cardio: [], liftGoals: [], deleted: [], pristine: true };
 }
 let data = load();
 const persist = () => localStorage.setItem(KEY, JSON.stringify(data));
@@ -592,6 +610,8 @@ function renderExercises() {
       <div class="value">${esc(latest)}<small>lb</small></div>
       <div class="trend ${diff > 0 ? 'good' : diff < 0 ? 'bad' : ''}">${diff == null ? `First logged ${esc(niceDate(pts[0].date))}` : diff === 0 ? '— same as last time'
         : `${diff > 0 ? '▲' : '▼'} ${Math.abs(diff)} lb vs last time`}</div>
+      ${(g => g == null ? '' : (o => `<div class="goalrow"><span>Goal <b>${esc(g)} lb</b></span><span>${o.met ? '✅ Goal met' : `<b>${Math.round(o.pct * 100)}%</b> there`}</span></div>
+        <div class="bar ${o.met ? 'done' : ''}"><div style="width:${o.pct * 100}%"></div></div>`)(outlook(pts, g)))(liftGoal(ex.name))}
       <div class="goalrow"><span>Best <b>${esc(best)} lb</b>${latest === best && pts.length > 1 ? ' 🏆' : ''}</span>
         <span>${pts.length > 1 ? `<b>${since >= 0 ? '+' : ''}${since} lb</b> since ${esc(niceDate(pts[0].date))}` : ''}</span></div>
       ${pts.length > 1 ? '<div class="chart"></div>' : '<div class="empty">Log it again to start a trend line</div>'}
@@ -601,53 +621,104 @@ function renderExercises() {
   });
 }
 
+const liftKey = name => 'lift:' + name.trim().toLowerCase();
+const liftGoal = name => data.liftGoals.find(g => g.id === liftKey(name))?.goal ?? null;
+const BIG_LIFTS = ['Back squat', 'Bench press', 'Deadlift', 'Overhead press'];
+
+// One progress card: start -> now, bar toward goal, weekly rate and projected date.
+function startRow({ name, points, goal, f, unit, better, editKey }) {
+  const first = points[0], last = points.at(-1), o = outlook(points, goal);
+  const diff = first && last !== first ? last.value - first.value : null;
+  const good = better ?? (o && diff ? (diff > 0) === (goal > first.value) : null);
+  const cls = good == null ? '' : good ? 'good' : 'bad';
+  const rate = o && o.perWeek ? `${o.perWeek > 0 ? '▲' : '▼'} ${f(Math.abs(o.perWeek))}${unit ? ' ' + unit : ''}/wk` : '';
+  const foot = !goal ? `<span></span><button class="linkish" data-goal="${esc(editKey)}">+ Set a goal</button>`
+    : !o ? `<span>No results yet</span><span></span>`
+    : `<span><b>${Math.round(o.pct * 100)}%</b> of the way</span><span class="${o.status === 'met' || o.status === 'onpace' ? 'good' : o.status === 'away' ? 'bad' : ''}">${
+      o.status === 'met' ? '✅ Goal met' : o.status === 'onpace' ? `On pace for ~${esc(niceDate(o.eta))}${new Date(o.eta) > new Date(Date.now() + 365 * 864e5) ? ` ${o.eta.slice(0, 4)}` : ''} · ${esc(rate)}`
+      : o.status === 'away' ? `Moving away from goal · ${esc(rate)}` : o.status === 'flat' ? 'No change yet' : 'Log again to see your pace'}</span>`;
+  return `<div class="srow">
+    <div class="srow-top"><b>${esc(name)}</b><span class="gchip">${goal != null ? `Goal <b>${esc(f(goal))}${unit ? ' ' + esc(unit) : ''}</b>` : ''}</span></div>
+    ${first ? `<div class="srow-mid"><span>${esc(f(first.value))} <small>${esc(niceDate(first.date))}</small></span>${diff != null ? `<span class="arrow">→</span>
+      <span>${esc(f(last.value))} <small>${esc(niceDate(last.date))}</small></span><span class="chg ${cls}">${diff > 0 ? '▲' : diff < 0 ? '▼' : ''} ${esc(f(Math.abs(diff)))}${unit ? ' ' + esc(unit) : ''}</span>` : ''}</div>` : ''}
+    ${goal != null && o ? `<div class="bar ${o.met ? 'done' : ''}"><div style="width:${o.pct * 100}%"></div></div>` : ''}
+    <div class="srow-foot">${foot}</div></div>`;
+}
+
 function renderStart() {
-  const rows = data.metrics.map(m => ({ m, r: sinceStart(sortedEntries(m), m.goal) })).filter(x => x.r && x.r.start !== x.r.latest);
   const firsts = data.metrics.map(m => sortedEntries(m)[0]?.date).filter(Boolean).sort();
-  const lifts = exerciseSeries(data.workouts).filter(ex => ex.points.length > 1);
   const startDate = firsts[0];
+  const series = exerciseSeries(data.workouts);
+  const lifts = [...series.map(ex => ({ name: ex.name, points: ex.points })),
+    ...data.liftGoals.filter(g => g.goal != null && !series.some(ex => liftKey(ex.name) === g.id)).map(g => ({ name: g.name, points: [] }))];
   $('startTitle').textContent = startDate ? `Started ${niceDate(startDate)}` : 'Set your starting point';
   const days = startDate ? Math.round((Date.parse(today()) - Date.parse(startDate)) / 864e5) : 0;
-  $('startSub').textContent = !startDate ? 'Enter where you are now, and the app shows how far you\u2019ve come.'
-    : `${days >= 14 ? Math.floor(days / 7) + ' weeks' : days + ' days'} of work` + (rows.length + lifts.length ? '' : '. Log new results to see your change.');
-  const change = (diff, better, text, pct) => `<td class="${better == null ? '' : better ? 'good' : 'bad'}">${diff === 0 ? '—' : `${diff > 0 ? '▲' : '▼'} ${esc(text)}`}${pct ? `<small>${Math.round(pct * 100)}%</small>` : ''}</td>`;
-  const bench = rows.map(({ m, r }) => `<tr><td>${esc(m.name)}</td><td>${esc(fmt(m, r.start.value))}<small>${esc(niceDate(r.start.date))}</small></td>
-    <td>${esc(fmt(m, r.latest.value))}<small>${esc(niceDate(r.latest.date))}</small></td>${change(r.diff, r.better, `${fmt(m, Math.abs(r.diff))} ${unitOf(m)}`.trim(), r.better ? r.pct : null)}</tr>`);
-  const lift = lifts.map(ex => { const a = ex.points[0], b = ex.points.at(-1), d = b.value - a.value;
-    return `<tr><td>${esc(ex.name)}</td><td>${esc(a.value)} lb<small>${esc(niceDate(a.date))}</small></td><td>${esc(b.value)} lb<small>${esc(niceDate(b.date))}</small></td>${change(d, d === 0 ? null : d > 0, `${Math.abs(d)} lb`, d > 0 ? d / a.value : null)}</tr>`; });
-  $('startBody').innerHTML = bench.length || lift.length ? `<table class="stable">
-    ${bench.length ? `<tr><th>Benchmark</th><th>Start</th><th>Now</th><th>Change</th></tr>${bench.join('')}` : ''}
-    ${lift.length ? `<tr><th>Lift</th><th>Start</th><th>Now</th><th>Change</th></tr>${lift.join('')}` : ''}</table>` : '';
+  $('startSub').textContent = !startDate ? 'Enter where you are now and where you want to be. The app tracks how far you\u2019ve come.'
+    : `${days >= 14 ? Math.floor(days / 7) + ' weeks' : days + ' days'} of work`;
+  const bench = data.metrics.filter(m => sortedEntries(m).length || m.goal != null).map(m => startRow({ name: m.name, points: sortedEntries(m), goal: m.goal,
+    f: v => fmt(m, v), unit: unitOf(m), editKey: 'm:' + m.id }));
+  const liftRows = lifts.map(l => { const g = liftGoal(l.name);
+    return startRow({ name: l.name, points: l.points, goal: g, f: v => String(Math.round(v * 10) / 10), unit: 'lb',
+      better: g == null && l.points.length > 1 ? (l.points.at(-1).value > l.points[0].value ? true : l.points.at(-1).value < l.points[0].value ? false : null) : null, editKey: 'l:' + l.name }); });
+  $('startBody').innerHTML = (bench.length ? `<div class="shead">Benchmarks</div><div class="srows">${bench.join('')}</div>` : '')
+    + (liftRows.length ? `<div class="shead">Lifts · heaviest weight</div><div class="srows">${liftRows.join('')}</div>` : '');
+  $('startBody').querySelectorAll('[data-goal]').forEach(b => b.onclick = () => openBaseline(b.dataset.goal));
   $('startBtn').className = startDate ? 'btn' : 'btn primary';
 }
 
-function openBaseline() {
+function openBaseline(focusKey) {
   const firsts = data.metrics.map(m => sortedEntries(m)[0]?.date).filter(Boolean).sort();
   const startDate = firsts[0] ?? today();
   $('baseDate').value = startDate;
-  $('baseList').innerHTML = data.metrics.map(m => {
+  const ph = m => m.time ? '12:30' : '—';
+  $('baseList').innerHTML = `<div class="base-head"><span>Benchmark</span><span>Start</span><span>Goal</span></div>` + data.metrics.map(m => {
     const first = sortedEntries(m)[0];
-    return `<label class="base-row"><span>${esc(m.name)}<small>${m.time ? 'time, m:ss' : esc(m.unit || 'number')}</small></span>
-      <input data-mid="${esc(m.id)}" autocomplete="off" inputmode="${m.time ? 'text' : 'decimal'}" placeholder="${m.time ? '12:30' : '—'}"
-        value="${first && first.date === startDate ? esc(fmt(m, first.value)) : ''}"></label>`;
+    return `<div class="base-row"><span>${esc(m.name)}<small>${m.time ? 'time, m:ss' : esc(m.unit || 'number')}</small></span>
+      <input data-mid="${esc(m.id)}" aria-label="${esc(m.name)} start" autocomplete="off" inputmode="${m.time ? 'text' : 'decimal'}" placeholder="${ph(m)}"
+        value="${first && first.date === startDate ? esc(fmt(m, first.value)) : ''}">
+      <input data-goal-mid="${esc(m.id)}" aria-label="${esc(m.name)} goal" autocomplete="off" inputmode="${m.time ? 'text' : 'decimal'}" placeholder="${ph(m)}"
+        value="${m.goal == null ? '' : esc(fmt(m, m.goal))}"></div>`;
   }).join('');
+  const series = exerciseSeries(data.workouts);
+  const names = [...new Map([...series.map(ex => ex.name), ...BIG_LIFTS, ...data.liftGoals.filter(g => g.goal != null).map(g => g.name)]
+    .map(n => [liftKey(n), n])).values()];
+  $('liftList').innerHTML = `<div class="base-head"><span>Lift</span><span>Start</span><span>Goal (lb)</span></div>` + names.map(n => {
+    const first = series.find(ex => liftKey(ex.name) === liftKey(n))?.points[0];
+    return `<div class="base-row"><span>${esc(n)}</span><span class="ro">${first ? esc(first.value) + ' lb' : '—'}</span>
+      <input data-lift="${esc(n)}" aria-label="${esc(n)} goal" type="number" min="0" step="any" inputmode="decimal" placeholder="lb" value="${liftGoal(n) ?? ''}"></div>`;
+  }).join('') + `<div class="base-row"><input id="newLift" list="exList" autocomplete="off" placeholder="Add another lift…" aria-label="Another lift"><span class="ro">—</span>
+      <input id="newLiftGoal" type="number" min="0" step="any" inputmode="decimal" placeholder="lb" aria-label="Its goal"></div>`;
   $('baseDlg').showModal();
+  const target = focusKey?.startsWith('m:') ? $('baseList').querySelector(`[data-goal-mid="${CSS.escape(focusKey.slice(2))}"]`)
+    : focusKey?.startsWith('l:') ? $('liftList').querySelector(`[data-lift="${CSS.escape(focusKey.slice(2))}"]`) : null;
+  target?.focus();
 }
-$('startBtn').onclick = openBaseline;
+$('startBtn').onclick = () => openBaseline();
 $('baseForm').onsubmit = ev => {
   ev.preventDefault();
   const date = $('baseDate').value, oldStart = data.metrics.map(m => sortedEntries(m)[0]?.date).filter(Boolean).sort()[0];
+  const read = (input, m) => { const t = input.value.trim(); return t ? parseValue(t, m.time) : null; };
   const updates = [];
-  for (const input of $('baseList').querySelectorAll('input')) {
-    const m = metricById(input.dataset.mid), text = input.value.trim(), v = text ? parseValue(text, m.time) : null;
-    if (Number.isNaN(v)) return alert(`${m.name}: ${m.time ? 'enter a time like 12:30' : 'enter a number'}.`);
-    updates.push([m, v]);
+  for (const m of data.metrics) {
+    const sIn = $('baseList').querySelector(`[data-mid="${CSS.escape(m.id)}"]`), gIn = $('baseList').querySelector(`[data-goal-mid="${CSS.escape(m.id)}"]`);
+    const v = read(sIn, m), g = read(gIn, m);
+    if (Number.isNaN(v) || Number.isNaN(g)) return alert(`${m.name}: ${m.time ? 'enter a time like 12:30' : 'enter a number'}.`);
+    updates.push([m, v, g]);
   }
-  for (const [m, v] of updates) {
+  const lifts = [...$('liftList').querySelectorAll('[data-lift]')].map(i => [i.dataset.lift, i.value]);
+  if ($('newLift').value.trim()) lifts.push([$('newLift').value.trim(), $('newLiftGoal').value]);
+  for (const [, v] of lifts) if (v !== '' && !(Number(v) >= 0)) return alert('Lift goals should be a weight in lb.');
+  for (const [m, v, g] of updates) {
     // replace the old starting entry (entries don't change in place, so sync sees a delete + add)
     const old = sortedEntries(m)[0];
     if (old && old.date === oldStart) { data.entries = data.entries.filter(e => e !== old); data.deleted.push(old.id); }
     if (v != null) data.entries.push({ id: uid(), metricId: m.id, date, value: v });
+    if (g !== m.goal) { m.goal = g; m.updated = Date.now(); }
+  }
+  for (const [name, v] of lifts) {
+    const goal = v === '' ? null : Number(v), cur = data.liftGoals.find(x => x.id === liftKey(name));
+    if (cur ? cur.goal === goal : goal == null) continue;
+    if (cur) Object.assign(cur, { goal, name, updated: Date.now() }); else data.liftGoals.push({ id: liftKey(name), name, goal, updated: Date.now() });
   }
   $('baseDlg').close(); save();
 };

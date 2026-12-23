@@ -139,3 +139,17 @@ assert.equal(advise([sq('2026-12-01', 4, '5', 185), sq('2026-12-08', 4, '5', 205
 assert.match(advise([A('2026-12-01', { name: 'Farmer carry', group: 'carry', sets: 3, reps: '40 yd', weight: 70 })], 'Farmer carry').why, /beat/);
 assert.deepEqual(advise([A('2026-12-01', { name: 'Plank', group: 'core', sets: null, reps: '', weight: null })], 'Plank').next, { sets: null, reps: '', weight: null });
 console.log('start + advice tests passed');
+
+import { outlook } from './logic.js';
+assert.equal(outlook([e('2026-11-01', 850)], null), null);
+const ol = outlook([e('2026-11-01', 850), e('2026-11-29', 822)], 720); // -1 s/day
+assert.equal(ol.status, 'onpace'); assert.equal(ol.perWeek, -7); assert.equal(ol.eta, '2027-03-11'); // 102 more days
+assert.equal(outlook([e('2026-11-01', 30), e('2026-12-01', 55)], 50).status, 'met');
+assert.equal(outlook([e('2026-11-01', 30), e('2026-12-01', 25)], 50).status, 'away');
+assert.equal(outlook([e('2026-11-01', 30), e('2026-12-01', 30)], 50).status, 'flat');
+assert.equal(outlook([e('2026-11-01', 30)], 50).status, 'new');
+assert.equal(outlook([e('2026-11-01', 30)], 50).eta, null);
+// lift goals sync, newer wins
+const lg = merge({ metrics: [], entries: [], liftGoals: [{ id: 'lift:squat', goal: 300, updated: 2 }], deleted: [] }, { metrics: [], entries: [], liftGoals: [{ id: 'lift:squat', goal: 275, updated: 1 }, { id: 'lift:bench', goal: 225, updated: 1 }], deleted: [] });
+assert.deepEqual(lg.liftGoals.map(g => g.goal), [300, 225]);
+console.log('goal outlook tests passed');

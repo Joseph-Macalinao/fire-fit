@@ -59,7 +59,7 @@ export function merge(a, b) {
     }
     return [...byId.values()];
   };
-  return { metrics: live, entries: union('entries').filter(e => ids.has(e.metricId)), workouts: union('workouts'), cardio: union('cardio'), deleted };
+  return { metrics: live, entries: union('entries').filter(e => ids.has(e.metricId)), workouts: union('workouts'), cardio: union('cardio'), liftGoals: union('liftGoals'), deleted };
 }
 
 // ---------- workouts ----------
@@ -174,4 +174,16 @@ export function advise(workouts, name, group = groupOf(name)) {
     else { next.reps = String(reps + 1); why = 'Same weight, add a rep (add weight once you reach 12)'; }
   }
   return { last, next, why };
+}
+
+// How a goal is going: share of the way from start, weekly rate, and when you'd hit it at that rate.
+export function outlook(points, goal) {
+  if (goal == null || !points.length) return null;
+  const sorted = [...points].sort((a, b) => a.date.localeCompare(b.date));
+  const start = sorted[0], latest = sorted.at(-1), pct = progress(sorted, goal), met = pct >= 1;
+  const days = (Date.parse(latest.date) - Date.parse(start.date)) / 864e5;
+  const perDay = days > 0 ? (latest.value - start.value) / days : 0, remaining = goal - latest.value;
+  let status = met ? 'met' : !perDay ? 'flat' : Math.sign(perDay) === Math.sign(remaining) ? 'onpace' : 'away';
+  if (!met && days === 0) status = 'new';
+  return { pct, met, status, perWeek: perDay * 7, eta: status === 'onpace' ? shift(latest.date, Math.ceil(remaining / perDay)) : null };
 }
