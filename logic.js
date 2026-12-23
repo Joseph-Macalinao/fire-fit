@@ -59,7 +59,8 @@ export function merge(a, b) {
     }
     return [...byId.values()];
   };
-  return { metrics: live, entries: union('entries').filter(e => ids.has(e.metricId)), workouts: union('workouts'), cardio: union('cardio'), liftGoals: union('liftGoals'), deleted };
+  return { metrics: live, entries: union('entries').filter(e => ids.has(e.metricId)), workouts: union('workouts'), cardio: union('cardio'), liftGoals: union('liftGoals'), shin: union('shin'), daily: union('daily'),
+    settings: (b.settings?.updated || 0) > (a.settings?.updated || 0) ? b.settings : a.settings ?? b.settings, deleted };
 }
 
 // ---------- workouts ----------
@@ -68,11 +69,11 @@ export const GROUPS = [
   { id: 'legs', label: 'Legs', target: 3, exercises: ['Back squat', 'Front squat', 'Goblet squat', 'Walking lunges', 'Weighted step-ups', 'Bulgarian split squat', 'Box squat',
     'Reverse lunges', 'Leg press', 'Box jumps', 'Wall sit', 'Leg extension', 'Calf raises'] },
   { id: 'hinge', label: 'Posterior chain', target: 2, exercises: ['Deadlift', 'Trap bar deadlift', 'Romanian deadlift', 'Kettlebell swing', 'Hip thrust', 'Single-leg RDL',
-    'Power clean', 'Good morning', 'Glute bridge', 'Back extension', 'Hamstring curl', 'Tire flip'] },
+    'Power clean', 'Good morning', 'Glute bridge', 'Back extension', 'Hamstring curl', 'Tire flip', 'Kettlebell deadlift'] },
   { id: 'push', label: 'Push', target: 3, exercises: ['Bench press', 'Overhead press', 'Push-ups', 'Incline DB press', 'Dips', 'Push press', 'DB bench press',
     'Incline bench press', 'DB shoulder press', 'Landmine press', 'Weighted push-ups', 'Lateral raises', 'Tricep pushdown', 'Skull crushers'] },
   { id: 'pull', label: 'Pull', target: 3, exercises: ['Pull-ups', 'Barbell row', 'DB row', 'Lat pulldown', 'Chin-ups', 'Seated cable row', 'Inverted row',
-    'Weighted pull-ups', 'Face pulls', 'Rope climb', 'Rear delt fly', 'Bicep curls', 'Hammer curls'] },
+    'Weighted pull-ups', 'Face pulls', 'Rope climb', 'Rear delt fly', 'Bicep curls', 'Hammer curls', 'Row', 'Assisted pull-up'] },
   { id: 'core', label: 'Core', target: 2, exercises: ['Plank', 'Hanging leg raise', 'Pallof press', 'Ab wheel', 'Dead bug', 'Side plank', 'Turkish get-up',
     'Hanging knee raise', 'Hollow hold', 'Russian twist', 'Cable crunch', 'Bird dog', 'Sit-ups'] },
   { id: 'carry', label: 'Carries & grip', target: 2, exercises: ['Farmer carry', 'Sandbag carry', 'Sled drag', 'Dead hang', 'Suitcase carry', 'Front rack carry',
@@ -156,32 +157,32 @@ export function sinceStart(entries, goal) {
   return { start, latest, diff, better, pct: start.value ? Math.abs(diff) / start.value : null };
 }
 
-// Next-session advice from the last time this exercise was done (simple progressive overload):
-// <=5 reps: add weight · 6-11: add a rep · 12+: add weight, back to 8 · reps dropped at same weight: hold.
+// Next-session advice, using the plan's rule: add 5 lb once every rep of every set was done
+// (target = the plan's reps when given, else the reps you logged); otherwise hold the weight.
+// Assisted exercises go the other way: 5 lb less assistance. Bodyweight: add a rep.
 const isInt = r => /^\d+$/.test(String(r ?? '').trim());
-export function advise(workouts, name, group = groupOf(name)) {
+export function advise(workouts, name, group = groupOf(name), targetReps = null) {
   const hist = [...workouts].sort((a, b) => a.date.localeCompare(b.date))
     .flatMap(w => w.exercises.filter(x => norm(x.name) === norm(name)).map(x => ({ ...x, date: w.date })));
   if (!hist.length) return null;
-  const last = hist.at(-1), prev = hist.at(-2), next = { sets: last.sets, reps: last.reps, weight: last.weight };
-  let why;
-  if (!isInt(last.reps)) why = last.reps ? 'Match last time and try to beat it' : 'Log reps next time to get advice';
-  else if (!(last.weight > 0)) { next.reps = String(+last.reps + 1); why = 'Add a rep'; }
+  const last = hist.at(-1), next = { sets: last.sets, reps: last.reps, weight: last.weight };
+  const repsDone = last.setList?.length ? last.setList.map(st => st.reps) : Array(last.sets || 1).fill(last.reps);
+  let why, step = 0;
+  if (!repsDone.every(isInt)) why = last.reps ? 'Match last time and try to beat it' : 'Log reps next time to get advice';
+  else if (!(last.weight > 0)) { next.reps = String(Math.max(...repsDone.map(Number)) + 1); why = 'Add a rep'; }
   else {
-    const reps = +last.reps, inc = /\b(db|dumbbell|kettlebell|kb)\b/i.test(name) || !['legs', 'hinge', 'carry'].includes(group) ? 5 : 10;
-    if (prev && prev.weight === last.weight && isInt(prev.reps) && reps < +prev.reps) why = 'Reps dropped last time, so hold this weight';
-    else if (reps <= 5) { next.weight = last.weight + inc; why = `Got ${reps} reps, so add ${inc} lb`; }
-    else if (reps >= 12) { next.weight = last.weight + inc; next.reps = '8'; why = `Got ${reps} reps, so add ${inc} lb and drop to 8`; }
-    else { next.reps = String(reps + 1); why = 'Same weight, add a rep (add weight once you reach 12)'; }
+    const target = isInt(targetReps) ? +targetReps : +last.reps;
+    if (repsDone.every(r => +r >= target)) {
+      step = /assist/i.test(name) ? -Math.min(5, last.weight) : 5;
+      why = step < 0 ? 'Every rep done: use 5 lb less assistance' : 'Every rep done: add 5 lb';
+    } else why = `Missed some reps: stay at ${last.weight} lb until every rep is done`;
+    next.weight = last.weight + step;
+    if (isInt(targetReps)) next.reps = String(targetReps);
   }
   if (last.setList?.length) {
-    // logged set by set: apply the same step to every set instead of copying the top set
-    const dW = (next.weight ?? 0) - (last.weight ?? 0), repsChanged = next.reps !== last.reps;
-    next.setList = last.setList.map(st => {
-      const r = isInt(st.reps) ? +st.reps : null;
-      const reps = repsChanged && r != null ? String(dW ? (r >= 12 ? 8 : r) : r + 1) : st.reps;
-      return { reps, weight: st.weight != null && dW ? st.weight + dW : st.weight };
-    });
+    const bodyweight = !(last.weight > 0) && repsDone.every(isInt);
+    next.setList = last.setList.map(st => ({ reps: bodyweight ? String(+st.reps + 1) : isInt(targetReps) && last.weight > 0 ? String(targetReps) : st.reps,
+      weight: st.weight != null ? st.weight + step : st.weight }));
     Object.assign(next, summarizeSets(next.setList));
   }
   return { last, next, why };
@@ -211,3 +212,84 @@ export function summarizeSets(setList) {
 export const setsText = x => x.setList?.length
   ? x.setList.map(s => [s.reps || '?', s.weight != null ? s.weight : ''].filter(Boolean).join('×')).join(', ')
   : null;
+
+// ---------- weekly plan (weeks 1-4) ----------
+const L = (key, name, group, sets, reps, extra = {}) => ({ key, kind: 'lift', name, group, sets, reps, ...extra });
+const C = (key, name, type, style, minutes, extra = {}) => ({ key, kind: 'cardio', name, type, style, minutes, ...extra });
+export const WEEK_PLAN = {
+  1: { title: 'Full Body A', items: [L('squat', 'Back squat', 'legs', 3, '8'), L('bench', 'Bench press', 'push', 3, '8', { startWeight: 185 }),
+    L('row', 'Row', 'pull', 3, '10'), L('farmerA', 'Farmer carry', 'carry', 4, 'trip', { label: '4 trips' })] },
+  2: { title: 'Easy cardio', fiveDayOnly: true, items: [C('easy', 'Bike or rower', 'Bike', 'Easy', 35, { label: '30–40 min, able to talk in full sentences' })] },
+  3: { title: 'Full Body B', items: [L('rdl', 'Romanian deadlift', 'hinge', 3, '8'), L('ohp', 'Overhead press', 'push', 3, '8'),
+    L('apu', 'Assisted pull-up', 'pull', 4, '6'), L('hang', 'Dead hang', 'carry', 3, 'max hold', { label: '3 sets, hold as long as you can' }),
+    L('plank', 'Plank', 'core', 3, '40 sec')] },
+  4: { title: 'Rest or walk', rest: true, items: [C('walk', 'Walk (optional)', 'Walk', 'Easy', 30, { optional: true })] },
+  5: { title: 'Firefighter circuit', circuit: true, items: [L('sled', 'Sled push', 'cardio', 3, '1 length', { label: 'Push or drag', alt: 'Rower intervals' }),
+    L('farmerF', 'Farmer carry', 'carry', 3, '1 trip'), L('facepull', 'Face pulls', 'pull', 3, '12'),
+    L('kbdl', 'Kettlebell deadlift', 'hinge', 3, '10'), L('pushup', 'Push-ups', 'push', 3, '10')] },
+  6: { title: 'Hard cardio', hard: true, items: [C('hard', 'Bike or rower intervals', 'Bike', 'Intervals', 18)] },
+  0: { title: 'Rest', rest: true, items: [] },
+};
+export const planWeek = (dateStr, planStart) => Math.max(1, Math.floor((Date.parse(dateStr) - Date.parse(planStart)) / (7 * 864e5)) + 1);
+
+// The plan for a date, adjusted for 4/5-day weeks, the week number and what the shins allow.
+export function planFor(dateStr, settings, shin) {
+  const day = new Date(dateStr + 'T12:00').getDay(), base = WEEK_PLAN[day], week = planWeek(dateStr, settings.planStart);
+  const p = { day, week, ...base, items: base.items.map(i => ({ ...i })) };
+  if (base.fiveDayOnly && settings.days === 4) return { ...p, title: 'Rest (4-day week)', rest: true, skipped: true, items: [] };
+  if (base.hard) { const rounds = 6 + week - 1; Object.assign(p.items[0], { rounds, minutes: rounds * 3, label: `1 min hard, 2 min easy × ${rounds} rounds` }); }
+  // twice-a-week run intervals in place of easy cardio once running unlocks (Tue + Thu)
+  if (shin?.runUnlocked && (day === 2 || day === 4) && !(day === 2 && settings.days === 4))
+    p.items = [C(day === 2 ? 'run2' : 'run4', 'Jog / walk intervals', 'Run', 'Intervals', 24, { label: '1 min jog, 2 min walk × 8 rounds' })];
+  if (base.circuit) {
+    const swap = !settings.sled || (shin?.latest?.pain > 0);
+    if (swap) Object.assign(p.items[0], { name: 'Rower intervals', label: !settings.sled ? 'Rower in place of sled (no sled)' : 'Rower in place of sled (shins hurt)', reps: '1 min' });
+  }
+  return p;
+}
+
+// ---------- shins ----------
+// Stairs: unlocked while the latest rating is 0. Running: after 7 straight logged days at 0.
+export function shinStatus(log, today) {
+  const byDate = new Map(log.map(x => [x.date, x])), latest = [...log].filter(x => x.date <= today).sort((a, b) => a.date.localeCompare(b.date)).at(-1) ?? null;
+  let streak = 0;
+  for (let d = byDate.has(today) ? today : shift(today, -1); byDate.get(d)?.pain === 0; d = shift(d, -1)) streak++;
+  // days in a row with pain, counting back from the latest rating
+  let painDays = 0, first = null;
+  for (const x of [...log].filter(x => x.date <= today).sort((a, b) => b.date.localeCompare(a.date))) { if (x.pain > 0) { first = x.date; painDays++; } else break; }
+  const painSpan = first ? (Date.parse(latest.date) - Date.parse(first)) / 864e5 + 1 : 0;
+  // was there ever a 7-day pain-free run before the latest rating?
+  const sorted = [...log].filter(x => x.date < (latest?.date ?? today)).sort((a, b) => a.date.localeCompare(b.date));
+  let run = 0, everUnlocked = false, prev = null;
+  for (const x of sorted) {
+    run = x.pain !== 0 ? 0 : prev?.pain === 0 && shift(prev.date, 1) === x.date ? run + 1 : 1;
+    if (run >= 7) everUnlocked = true;
+    prev = x;
+  }
+  const reasons = [];
+  if (latest?.spot) reasons.push('pain is in one small spot on the bone');
+  if (latest?.limp) reasons.push("you're limping");
+  if (latest?.pain > 0 && painSpan > 14) reasons.push('pain has lasted more than 2 weeks');
+  if (latest?.pain > 0 && everUnlocked) reasons.push('pain came back after you restarted');
+  return {
+    latest, streak, painDays,
+    stairsUnlocked: latest?.pain === 0,
+    runUnlocked: streak >= 7,
+    sameDay: !!latest && latest.pain >= 7 && !!(latest.tight || latest.numb || latest.weak),
+    checkIt: reasons,
+  };
+}
+
+// ---------- daily nutrition / caffeine ----------
+export const PROTEIN = [160, 200];
+// One energy drink OR 2-3 small coffees a day; last one 8+ hours before bed.
+export function caffeineCheck(day, bedtime = '23:00') {
+  const e = day?.energy || 0, c = day?.coffee || 0, notes = [];
+  if (e > 1 || c > 3 || (e && c)) notes.push('Over the daily limit (1 energy drink OR 2–3 small coffees)');
+  if (day?.lastCaffeine && (e || c)) {
+    const toMin = t => +t.slice(0, 2) * 60 + +t.slice(3, 5);
+    const gap = (toMin(bedtime) - toMin(day.lastCaffeine) + 1440) % 1440;
+    if (gap < 8 * 60) notes.push(`Last caffeine was ${Math.floor(gap / 60)}h ${gap % 60}m before bed (aim for 8+)`);
+  }
+  return notes;
+}
