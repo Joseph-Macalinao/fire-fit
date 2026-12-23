@@ -63,19 +63,19 @@ export function merge(a, b) {
 }
 
 // ---------- workouts ----------
-// Weekly set targets for a 3x/week full-body plan, weighted toward fireground work (carries, conditioning).
+// Weekly targets in workouts that hit each area, for a 3x/week full-body plan.
 export const GROUPS = [
-  { id: 'legs', label: 'Legs', target: 10, exercises: ['Back squat', 'Front squat', 'Goblet squat', 'Walking lunges', 'Weighted step-ups', 'Bulgarian split squat', 'Box squat',
+  { id: 'legs', label: 'Legs', target: 3, exercises: ['Back squat', 'Front squat', 'Goblet squat', 'Walking lunges', 'Weighted step-ups', 'Bulgarian split squat', 'Box squat',
     'Reverse lunges', 'Leg press', 'Box jumps', 'Wall sit', 'Leg extension', 'Calf raises'] },
-  { id: 'hinge', label: 'Posterior chain', target: 8, exercises: ['Deadlift', 'Trap bar deadlift', 'Romanian deadlift', 'Kettlebell swing', 'Hip thrust', 'Single-leg RDL',
+  { id: 'hinge', label: 'Posterior chain', target: 2, exercises: ['Deadlift', 'Trap bar deadlift', 'Romanian deadlift', 'Kettlebell swing', 'Hip thrust', 'Single-leg RDL',
     'Power clean', 'Good morning', 'Glute bridge', 'Back extension', 'Hamstring curl', 'Tire flip'] },
-  { id: 'push', label: 'Push', target: 10, exercises: ['Bench press', 'Overhead press', 'Push-ups', 'Incline DB press', 'Dips', 'Push press', 'DB bench press',
+  { id: 'push', label: 'Push', target: 3, exercises: ['Bench press', 'Overhead press', 'Push-ups', 'Incline DB press', 'Dips', 'Push press', 'DB bench press',
     'Incline bench press', 'DB shoulder press', 'Landmine press', 'Weighted push-ups', 'Lateral raises', 'Tricep pushdown', 'Skull crushers'] },
-  { id: 'pull', label: 'Pull', target: 10, exercises: ['Pull-ups', 'Barbell row', 'DB row', 'Lat pulldown', 'Chin-ups', 'Seated cable row', 'Inverted row',
+  { id: 'pull', label: 'Pull', target: 3, exercises: ['Pull-ups', 'Barbell row', 'DB row', 'Lat pulldown', 'Chin-ups', 'Seated cable row', 'Inverted row',
     'Weighted pull-ups', 'Face pulls', 'Rope climb', 'Rear delt fly', 'Bicep curls', 'Hammer curls'] },
-  { id: 'core', label: 'Core', target: 8, exercises: ['Plank', 'Hanging leg raise', 'Pallof press', 'Ab wheel', 'Dead bug', 'Side plank', 'Turkish get-up',
+  { id: 'core', label: 'Core', target: 2, exercises: ['Plank', 'Hanging leg raise', 'Pallof press', 'Ab wheel', 'Dead bug', 'Side plank', 'Turkish get-up',
     'Hanging knee raise', 'Hollow hold', 'Russian twist', 'Cable crunch', 'Bird dog', 'Sit-ups'] },
-  { id: 'carry', label: 'Carries & grip', target: 4, exercises: ['Farmer carry', 'Sandbag carry', 'Sled drag', 'Dead hang', 'Suitcase carry', 'Front rack carry',
+  { id: 'carry', label: 'Carries & grip', target: 2, exercises: ['Farmer carry', 'Sandbag carry', 'Sled drag', 'Dead hang', 'Suitcase carry', 'Front rack carry',
     'Hose drag', 'Dummy drag', 'Overhead carry', 'Plate pinch', 'Wrist roller'] },
   { id: 'cardio', label: 'Conditioning', target: 3, exercises: ['Sled push', 'Battle ropes', 'Sledgehammer strikes', 'Assault bike sprints', 'Burpees',
     'Rower intervals', 'Stair climber (vest)', 'Jump rope'] },
@@ -93,9 +93,10 @@ export function recommend(workouts, today, cardio = []) {
   workouts = workouts.concat(cardio.map(c => ({ date: c.date, exercises: [{ group: 'cardio', sets: 1 }] })));
   const start = weekStart(today), yesterday = shift(today, -1);
   const done = {}, recent = {};
-  for (const w of workouts) for (const x of w.exercises) {
-    if (w.date >= start && w.date <= today && x.group) done[x.group] = (done[x.group] || 0) + (x.sets || 1); // no sets entered = 1
-    if (w.date >= yesterday && w.date <= today) recent[x.group] = true;
+  for (const w of workouts) for (const g of new Set(w.exercises.map(x => x.group).filter(Boolean))) {
+    // a workout counts once per area it trains, however many exercises or sets
+    if (w.date >= start && w.date <= today) done[g] = (done[g] || 0) + 1;
+    if (w.date >= yesterday && w.date <= today) recent[g] = true;
   }
   return GROUPS.map(g => {
     const d = done[g.id] || 0, ratio = d / g.target;

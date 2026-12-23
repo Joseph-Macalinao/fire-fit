@@ -60,7 +60,8 @@ const wos = [
   W('w2', '2026-12-23', [X('Back squat', 3), X('Overhead press', 4), X('Farmer carry', 3)]),
 ];
 const r = recommend(wos, '2026-12-24');
-assert.equal(r.find(g => g.id === 'legs').done, 7);
+assert.equal(r.find(g => g.id === 'legs').done, 2); // 2 workouts with legs, not 7 sets
+assert.equal(r.find(g => g.id === 'legs').target, 3);
 assert.equal(r.find(g => g.id === 'pull').done, 0); // last week's pull-ups excluded
 assert.deepEqual(r.slice(0, 2).map(g => g.id), ['pull', 'cardio']); // nothing done there
 assert.ok(r.find(g => g.id === 'carry').recent); // trained yesterday -> pushed back
@@ -174,3 +175,9 @@ const hi = [{ reps: '12', weight: 100 }, { reps: '10', weight: 100 }];
 assert.deepEqual(advise([W('h', '2026-12-01', [{ name: 'Bench press', group: 'push', ...summarizeSets(hi), setList: hi }])], 'Bench press').next.setList,
   [{ reps: '8', weight: 105 }, { reps: '10', weight: 105 }]); // 12+ -> heavier, back to 8
 console.log('per-set tests passed');
+
+// many exercises/sets for one area in one workout still count once
+const one = recommend([W('z', '2026-12-22', [{ name: 'Back squat', group: 'legs', sets: 5, setList: [{}, {}, {}, {}, {}] }, { name: 'Lunges', group: 'legs', sets: 3 }, { name: 'Plank', group: 'core', sets: 3 }])], '2026-12-23');
+assert.equal(one.find(g => g.id === 'legs').done, 1);
+assert.equal(one.find(g => g.id === 'core').done, 1);
+console.log('per-workout counting tests passed');
