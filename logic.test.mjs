@@ -67,9 +67,9 @@ assert.ok(r.find(g => g.id === 'carry').recent); // trained yesterday -> pushed 
 assert.ok(r.findIndex(g => g.id === 'carry') > r.findIndex(g => g.id === 'hinge'));
 const s = suggestSession(wos, '2026-12-24');
 assert.equal(s.length, 4);
-assert.deepEqual(s.slice(0, 2).map(x => x.name), ['Pull-ups', 'Stair climber (vest)']);
+assert.deepEqual(s.slice(0, 2).map(x => x.name), ['Pull-ups', 'Trap bar deadlift']); // conditioning left to the cardio log
 assert.equal(s[0].sets, 10); // prefilled from the last time
-assert.equal(s[1].sets, 1);
+assert.ok(!s.some(x => x.group === 'cardio'));
 const legs = suggestSession(wos, '2026-12-24', 7).find(x => x.group === 'legs');
 assert.equal(legs.name, 'Front squat'); // back squat already done this week -> rotate
 // merge keeps workouts and their deletions
@@ -77,3 +77,28 @@ const mw = merge({ metrics: [], entries: [], workouts: [wos[1]], deleted: [] }, 
 assert.deepEqual(mw.workouts.map(w => w.id), ['w1', 'w2']);
 assert.equal(GROUPS.length, 7);
 console.log('workout tests passed');
+
+import { parseDuration, pace, cardioWeeks, CARDIO_TYPES } from './logic.js';
+assert.equal(parseDuration('30'), 1800);
+assert.equal(parseDuration('28:30'), 1710);
+assert.equal(parseDuration('1:05:00'), 3900);
+assert.ok(Number.isNaN(parseDuration('abc')));
+assert.equal(pace({ seconds: 1500, distance: 3 }), 500); // 8:20/mi
+assert.equal(pace({ seconds: 1500, distance: 0 }), null);
+const cardio = [{ id: 'c1', date: '2026-12-22', seconds: 1800, distance: 3, type: 'Run' }, { id: 'c2', date: '2026-12-15', seconds: 1200, type: 'Stair climber' },
+  { id: 'c3', date: '2026-10-01', seconds: 600, type: 'Run' }];
+const cw = cardioWeeks(cardio, '2026-12-24');
+assert.equal(cw.length, 8);
+assert.deepEqual(cw.at(-1), { start: '2026-12-21', minutes: 30, miles: 3, sessions: 1 });
+assert.equal(cw.at(-2).minutes, 20);
+assert.equal(cw.reduce((a, w) => a + w.sessions, 0), 2); // October is outside the 8 weeks
+// cardio fills the Conditioning target
+const rc = recommend([], '2026-12-24', [cardio[0], { ...cardio[0], id: 'c9', date: '2026-12-21' }]).find(g => g.id === 'cardio');
+assert.equal(rc.done, 2);
+assert.ok(CARDIO_TYPES.includes('Run'));
+// newer edit of a workout wins in sync
+const v1 = { id: 'w', date: '2026-12-21', exercises: [], updated: 1 }, v2 = { ...v1, exercises: [X('Deadlift', 5)], updated: 2 };
+assert.equal(merge({ metrics: [], entries: [], workouts: [v2], deleted: [] }, { metrics: [], entries: [], workouts: [v1], deleted: [] }).workouts[0].updated, 2);
+assert.equal(merge({ metrics: [], entries: [], workouts: [v1], deleted: [] }, { metrics: [], entries: [], workouts: [v2], deleted: [] }).workouts[0].updated, 2);
+assert.equal(merge({ metrics: [], entries: [], cardio: [cardio[0]], deleted: ['c2'] }, { metrics: [], entries: [], cardio: [cardio[1]], deleted: [] }).cardio.length, 1);
+console.log('cardio tests passed');
