@@ -69,6 +69,7 @@ const s = suggestSession(wos, '2026-12-24');
 assert.equal(s.length, 4);
 assert.deepEqual(s.slice(0, 2).map(x => x.name), ['Pull-ups', 'Trap bar deadlift']); // conditioning left to the cardio log
 assert.equal(s[0].sets, 10); // prefilled from the last time
+assert.equal(s[0].reps, '6'); // bodyweight pull-ups: 5 last time -> add a rep
 assert.ok(!s.some(x => x.group === 'cardio'));
 const legs = suggestSession(wos, '2026-12-24', 7).find(x => x.group === 'legs');
 assert.equal(legs.name, 'Front squat'); // back squat already done this week -> rotate
@@ -118,3 +119,23 @@ assert.equal(ro.reduce((n, g) => n + g.done, 0), 1);
 assert.equal(pace({ seconds: null, distance: 3 }), null);
 assert.equal(cardioWeeks([{ date: '2026-12-22', seconds: null, distance: 2 }], '2026-12-22').at(-1).minutes, 0);
 console.log('exercise + optional tests passed');
+
+import { sinceStart, advise } from './logic.js';
+assert.equal(sinceStart([], 5), null);
+const ss = sinceStart([e('2026-12-20', 765), e('2026-11-01', 850)], 720);
+assert.equal(ss.start.value, 850); assert.equal(ss.diff, -85); assert.equal(ss.better, true); assert.ok(Math.abs(ss.pct - 0.1) < 1e-9);
+assert.equal(sinceStart([e('2026-11-01', 200), e('2026-12-01', 195)], null).better, null);
+const A = (date, x) => W(date, date, [x]);
+const sq = (date, sets, reps, weight) => A(date, { name: 'Back squat', group: 'legs', sets, reps, weight });
+assert.equal(advise([], 'Back squat'), null);
+assert.deepEqual(advise([sq('2026-12-01', 4, '5', 205)], 'Back squat').next, { sets: 4, reps: '5', weight: 215 }); // lower body +10
+assert.deepEqual(advise([A('2026-12-01', { name: 'Bench press', group: 'push', sets: 3, reps: '8', weight: 155 })], 'Bench press').next, { sets: 3, reps: '9', weight: 155 });
+assert.deepEqual(advise([A('2026-12-01', { name: 'Bench press', group: 'push', sets: 3, reps: '12', weight: 155 })], 'Bench press').next, { sets: 3, reps: '8', weight: 160 });
+assert.equal(advise([A('2026-12-01', { name: 'DB row', group: 'pull', sets: 3, reps: '5', weight: 60 })], 'DB row').next.weight, 65);
+// reps dropped at the same weight -> hold
+const held = advise([sq('2026-12-01', 4, '8', 205), sq('2026-12-08', 4, '6', 205)], 'Back squat');
+assert.deepEqual(held.next, { sets: 4, reps: '6', weight: 205 }); assert.match(held.why, /hold/);
+assert.equal(advise([sq('2026-12-01', 4, '5', 185), sq('2026-12-08', 4, '5', 205)], 'back SQUAT').last.weight, 205); // latest, any case
+assert.match(advise([A('2026-12-01', { name: 'Farmer carry', group: 'carry', sets: 3, reps: '40 yd', weight: 70 })], 'Farmer carry').why, /beat/);
+assert.deepEqual(advise([A('2026-12-01', { name: 'Plank', group: 'core', sets: null, reps: '', weight: null })], 'Plank').next, { sets: null, reps: '', weight: null });
+console.log('start + advice tests passed');

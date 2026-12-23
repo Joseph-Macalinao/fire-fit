@@ -112,8 +112,8 @@ export function suggestSession(workouts, today, n = 4, cardio = []) {
   return recommend(workouts, today, cardio).filter(r => r.ratio < 1 && r.id !== 'cardio').slice(0, n).map(g => {
     const usedThisWeek = new Set(rows.filter(x => x.date >= start).map(x => norm(x.name)));
     const name = g.exercises.find(e => !usedThisWeek.has(norm(e))) ?? g.exercises[0];
-    const last = rows.filter(x => norm(x.name) === norm(name)).at(-1);
-    return { name, group: g.id, sets: last?.sets ?? (g.id === 'cardio' ? 1 : 3), reps: last?.reps ?? '', weight: last?.weight ?? null };
+    const next = advise(workouts.filter(w => w.date <= today), name, g.id)?.next;
+    return { name, group: g.id, sets: next?.sets ?? 3, reps: next?.reps ?? '', weight: next?.weight ?? null };
   });
 }
 
@@ -144,4 +144,34 @@ export function exerciseSeries(workouts) {
     byName.set(key, cur);
   }
   return [...byName.values()].sort((a, b) => b.points.at(-1).date.localeCompare(a.points.at(-1).date));
+}
+
+// Start vs latest. better is null when there's no goal to tell which way is good.
+export function sinceStart(entries, goal) {
+  if (!entries.length) return null;
+  const sorted = [...entries].sort((a, b) => a.date.localeCompare(b.date));
+  const start = sorted[0], latest = sorted.at(-1), diff = latest.value - start.value;
+  const better = goal == null || diff === 0 || goal === start.value ? null : (diff > 0) === (goal > start.value);
+  return { start, latest, diff, better, pct: start.value ? Math.abs(diff) / start.value : null };
+}
+
+// Next-session advice from the last time this exercise was done (simple progressive overload):
+// <=5 reps: add weight · 6-11: add a rep · 12+: add weight, back to 8 · reps dropped at same weight: hold.
+const isInt = r => /^\d+$/.test(String(r ?? '').trim());
+export function advise(workouts, name, group = groupOf(name)) {
+  const hist = [...workouts].sort((a, b) => a.date.localeCompare(b.date))
+    .flatMap(w => w.exercises.filter(x => norm(x.name) === norm(name)).map(x => ({ ...x, date: w.date })));
+  if (!hist.length) return null;
+  const last = hist.at(-1), prev = hist.at(-2), next = { sets: last.sets, reps: last.reps, weight: last.weight };
+  let why;
+  if (!isInt(last.reps)) why = last.reps ? 'Match last time and try to beat it' : 'Log reps next time to get advice';
+  else if (!(last.weight > 0)) { next.reps = String(+last.reps + 1); why = 'Add a rep'; }
+  else {
+    const reps = +last.reps, inc = /\b(db|dumbbell|kettlebell|kb)\b/i.test(name) || !['legs', 'hinge', 'carry'].includes(group) ? 5 : 10;
+    if (prev && prev.weight === last.weight && isInt(prev.reps) && reps < +prev.reps) why = 'Reps dropped last time, so hold this weight';
+    else if (reps <= 5) { next.weight = last.weight + inc; why = `Got ${reps} reps, so add ${inc} lb`; }
+    else if (reps >= 12) { next.weight = last.weight + inc; next.reps = '8'; why = `Got ${reps} reps, so add ${inc} lb and drop to 8`; }
+    else { next.reps = String(reps + 1); why = 'Same weight, add a rep (add weight once you reach 12)'; }
+  }
+  return { last, next, why };
 }

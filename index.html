@@ -88,6 +88,8 @@
   .hint a { color:#ff8a3d; }
   ol.hint { padding-left:18px; line-height:1.6; }
   [hidden] { display:none !important; }
+  input[type=number] { -moz-appearance:textfield; appearance:textfield; }
+  input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer-spin-button { -webkit-appearance:none; margin:0; }
 
   .tabs { max-width:960px; margin:8px auto 0; padding:0 18px; display:flex; gap:6px; }
   .tabs button { flex:1; max-width:160px; border:1px solid var(--line); background:var(--card); color:var(--muted); border-radius:12px; padding:10px 12px; font-weight:600; font-size:.9rem; }
@@ -141,6 +143,21 @@
   .ctag { font-size:.7rem; padding:2px 8px; border-radius:999px; background:var(--card2); color:var(--muted); margin-left:6px; white-space:nowrap; font-weight:600; vertical-align:2px; }
   .ctag.hot { color:#ff8a3d; background:#2a1713; }
   .sec { margin:6px 2px 10px; }
+  .start-head { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap; margin-bottom:8px; }
+  .start-head h2 { margin:2px 0 0; font-size:1.25rem; } .start-head p { margin:2px 0 0; color:var(--muted); font-size:.85rem; }
+  .stable { width:100%; border-collapse:collapse; font-size:.9rem; }
+  .stable th { text-align:left; font-size:.68rem; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); font-weight:600; padding:12px 6px 6px; }
+  .stable td { padding:9px 6px; border-top:1px solid var(--line); vertical-align:top; }
+  .stable td small { display:block; color:var(--muted); font-size:.72rem; }
+  .stable th:not(:first-child), .stable td:not(:first-child) { text-align:right; white-space:nowrap; }
+  .stable .good { color:var(--good); font-weight:600; } .stable .bad { color:var(--bad); font-weight:600; }
+  .advice { grid-column:1/-1; display:flex; align-items:center; gap:8px; font-size:.78rem; color:var(--muted); background:var(--card); border-radius:10px; padding:7px 10px; }
+  .advice div { flex:1; } .advice b { color:#ff8a3d; }
+  .next { margin-top:10px; font-size:.82rem; background:var(--card2); border-radius:10px; padding:8px 10px; }
+  .next b { color:#ff8a3d; } .next small { display:block; color:var(--muted); margin-top:1px; }
+  .base-list { display:flex; flex-direction:column; gap:10px; }
+  .base-row { display:grid; grid-template-columns:1fr 130px; align-items:center; gap:10px; font-size:.9rem; }
+  .base-row small { display:block; color:var(--muted); font-size:.75rem; }
   .sec + .grid { margin-bottom:8px; }
 
   .week { background:var(--card); border:1px solid var(--line); border-radius:20px; padding:20px; margin-bottom:18px; }
@@ -161,7 +178,7 @@
   .session span { flex:1; color:var(--muted); }
 
   dialog.wide { width:min(600px,calc(100vw - 24px)); max-height:calc(100vh - 40px); }
-  .wrow { display:grid; grid-template-columns:repeat(5,1fr); gap:8px; background:var(--card2); border-radius:14px; padding:10px; }
+  .wrow { display:grid; grid-template-columns:1fr 1fr .8fr .9fr 1.3fr; gap:8px; background:var(--card2); border-radius:14px; padding:10px; }
   .wrow .name { grid-column:1/5; } .wrow .x { grid-column:5; justify-self:end; } .wrow .grpsel { grid-column:1/3; }
   .wrow input, .wrow select { background:var(--card); padding:9px 10px; min-width:0; width:100%; }
   .wrow .x { align-self:end; font-size:1.1rem; padding:9px 6px; }
@@ -192,6 +209,14 @@
       <h2 id="heroTitle">Let's get to work</h2>
       <p id="heroSub"></p>
     </div>
+  </section>
+
+  <section class="panel" id="startPanel">
+    <div class="start-head">
+      <div><div class="eyebrow">Since you started</div><h2 id="startTitle"></h2><p id="startSub"></p></div>
+      <button class="btn" id="startBtn">Starting stats</button>
+    </div>
+    <div id="startBody"></div>
   </section>
 
   <section class="week">
@@ -246,6 +271,16 @@
       <label>Value <input id="logValue" required inputmode="decimal" autocomplete="off"></label>
     </div>
     <p class="hint" id="logHint"></p>
+    <div class="dlg-actions"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary">Save</button></div>
+  </form>
+</dialog>
+
+<dialog id="baseDlg">
+  <h3>Starting stats</h3>
+  <form id="baseForm">
+    <p class="hint">Where you were when you started training. Fill in what you know; skip the rest.</p>
+    <label>Start date <input id="baseDate" type="date" required></label>
+    <div class="base-list" id="baseList"></div>
     <div class="dlg-actions"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary">Save</button></div>
   </form>
 </dialog>
@@ -316,7 +351,7 @@
 </dialog>
 
 <script type="module">
-import { parseValue, formatValue, progress, trend, merge, GROUPS, groupOf, weekStart, recommend, suggestSession, parseDuration, pace, cardioWeeks, exerciseSeries } from './logic.js';
+import { parseValue, formatValue, progress, trend, merge, GROUPS, groupOf, weekStart, recommend, suggestSession, parseDuration, pace, cardioWeeks, exerciseSeries, sinceStart, advise } from './logic.js';
 
 const KEY = 'fireFitTracker', TOKEN_KEY = 'fireFitToken', GIST_KEY = 'fireFitGist';
 const GIST_DESC = 'Fire Fit Tracker sync', GIST_FILE = 'fire-fit.json';
@@ -363,6 +398,7 @@ function render() {
   if (metricById(keep)) sel.value = keep;
 
   renderHero();
+  renderStart();
   renderWeek();
   renderHistory();
   renderCardio();
@@ -494,10 +530,23 @@ function addRow(x = {}) {
     <label class="grpsel">Group <select><option value="">Other (not counted)</option>${GROUPS.map(g => `<option value="${g.id}">${esc(g.label)}</option>`).join('')}</select></label>
     <label>Sets <input type="number" min="1" step="1" inputmode="numeric" placeholder="–"></label>
     <label>Reps <input autocomplete="off" placeholder="8" title="Reps, or a time/distance like 20 min"></label>
-    <label>Weight <input type="number" min="0" step="any" inputmode="decimal" placeholder="lb"></label>`;
+    <label>Weight <input type="number" min="0" step="any" inputmode="decimal" placeholder="lb"></label>
+    <div class="advice" hidden></div>`;
   const [name, sets, reps, weight] = row.querySelectorAll('input'), group = row.querySelector('select');
   name.value = x.name ?? ''; group.value = x.group ?? ''; sets.value = x.sets ?? ''; reps.value = x.reps ?? ''; weight.value = x.weight ?? '';
-  name.oninput = () => { const g = groupOf(name.value); if (g) group.value = g; };
+  const adviceEl = row.querySelector('.advice');
+  const showAdvice = () => {
+    const past = data.workouts.filter(w => w !== editingWo && w.date <= $('woDate').value);
+    const a = name.value.trim() && advise(past, name.value, group.value || groupOf(name.value));
+    adviceEl.hidden = !a;
+    if (!a) return;
+    const n = a.next, fmtSet = v => [setsReps(v), v.weight ? `@ ${v.weight} lb` : ''].filter(Boolean).join(' ') || 'no numbers';
+    adviceEl.innerHTML = `<div>Last time (${esc(niceDate(a.last.date))}): ${esc(fmtSet(a.last))}<br><b>Try ${esc(fmtSet(n))}</b> · ${esc(a.why)}</div>
+      <button type="button" class="mini">Use</button>`;
+    adviceEl.querySelector('button').onclick = () => { sets.value = n.sets ?? ''; reps.value = n.reps ?? ''; weight.value = n.weight ?? ''; };
+  };
+  name.oninput = () => { const g = groupOf(name.value); if (g) group.value = g; showAdvice(); };
+  showAdvice();
   row.querySelector('.x').onclick = () => row.remove();
   $('woRows').append(row);
   return name;
@@ -545,11 +594,63 @@ function renderExercises() {
         : `${diff > 0 ? '▲' : '▼'} ${Math.abs(diff)} lb vs last time`}</div>
       <div class="goalrow"><span>Best <b>${esc(best)} lb</b>${latest === best && pts.length > 1 ? ' 🏆' : ''}</span>
         <span>${pts.length > 1 ? `<b>${since >= 0 ? '+' : ''}${since} lb</b> since ${esc(niceDate(pts[0].date))}` : ''}</span></div>
-      ${pts.length > 1 ? '<div class="chart"></div>' : '<div class="empty">Log it again to start a trend line</div>'}`;
+      ${pts.length > 1 ? '<div class="chart"></div>' : '<div class="empty">Log it again to start a trend line</div>'}
+      ${(a => a ? `<div class="next">🎯 Next time: <b>${esc([setsReps(a.next), a.next.weight ? `@ ${a.next.weight} lb` : ''].filter(Boolean).join(' '))}</b><small>${esc(a.why)}</small></div>` : '')(advise(data.workouts, ex.name))}`;
     el.append(card);
     if (pts.length > 1) drawChart(card.querySelector('.chart'), { name: ex.name, time: false, unit: 'lb', goal: null }, pts, 'ex' + i);
   });
 }
+
+function renderStart() {
+  const rows = data.metrics.map(m => ({ m, r: sinceStart(sortedEntries(m), m.goal) })).filter(x => x.r && x.r.start !== x.r.latest);
+  const firsts = data.metrics.map(m => sortedEntries(m)[0]?.date).filter(Boolean).sort();
+  const lifts = exerciseSeries(data.workouts).filter(ex => ex.points.length > 1);
+  const startDate = firsts[0];
+  $('startTitle').textContent = startDate ? `Started ${niceDate(startDate)}` : 'Set your starting point';
+  const days = startDate ? Math.round((Date.parse(today()) - Date.parse(startDate)) / 864e5) : 0;
+  $('startSub').textContent = !startDate ? 'Enter where you are now, and the app shows how far you\u2019ve come.'
+    : `${days >= 14 ? Math.floor(days / 7) + ' weeks' : days + ' days'} of work` + (rows.length + lifts.length ? '' : '. Log new results to see your change.');
+  const change = (diff, better, text, pct) => `<td class="${better == null ? '' : better ? 'good' : 'bad'}">${diff === 0 ? '—' : `${diff > 0 ? '▲' : '▼'} ${esc(text)}`}${pct ? `<small>${Math.round(pct * 100)}%</small>` : ''}</td>`;
+  const bench = rows.map(({ m, r }) => `<tr><td>${esc(m.name)}</td><td>${esc(fmt(m, r.start.value))}<small>${esc(niceDate(r.start.date))}</small></td>
+    <td>${esc(fmt(m, r.latest.value))}<small>${esc(niceDate(r.latest.date))}</small></td>${change(r.diff, r.better, `${fmt(m, Math.abs(r.diff))} ${unitOf(m)}`.trim(), r.better ? r.pct : null)}</tr>`);
+  const lift = lifts.map(ex => { const a = ex.points[0], b = ex.points.at(-1), d = b.value - a.value;
+    return `<tr><td>${esc(ex.name)}</td><td>${esc(a.value)} lb<small>${esc(niceDate(a.date))}</small></td><td>${esc(b.value)} lb<small>${esc(niceDate(b.date))}</small></td>${change(d, d === 0 ? null : d > 0, `${Math.abs(d)} lb`, d > 0 ? d / a.value : null)}</tr>`; });
+  $('startBody').innerHTML = bench.length || lift.length ? `<table class="stable">
+    ${bench.length ? `<tr><th>Benchmark</th><th>Start</th><th>Now</th><th>Change</th></tr>${bench.join('')}` : ''}
+    ${lift.length ? `<tr><th>Lift</th><th>Start</th><th>Now</th><th>Change</th></tr>${lift.join('')}` : ''}</table>` : '';
+  $('startBtn').className = startDate ? 'btn' : 'btn primary';
+}
+
+function openBaseline() {
+  const firsts = data.metrics.map(m => sortedEntries(m)[0]?.date).filter(Boolean).sort();
+  const startDate = firsts[0] ?? today();
+  $('baseDate').value = startDate;
+  $('baseList').innerHTML = data.metrics.map(m => {
+    const first = sortedEntries(m)[0];
+    return `<label class="base-row"><span>${esc(m.name)}<small>${m.time ? 'time, m:ss' : esc(m.unit || 'number')}</small></span>
+      <input data-mid="${esc(m.id)}" autocomplete="off" inputmode="${m.time ? 'text' : 'decimal'}" placeholder="${m.time ? '12:30' : '—'}"
+        value="${first && first.date === startDate ? esc(fmt(m, first.value)) : ''}"></label>`;
+  }).join('');
+  $('baseDlg').showModal();
+}
+$('startBtn').onclick = openBaseline;
+$('baseForm').onsubmit = ev => {
+  ev.preventDefault();
+  const date = $('baseDate').value, oldStart = data.metrics.map(m => sortedEntries(m)[0]?.date).filter(Boolean).sort()[0];
+  const updates = [];
+  for (const input of $('baseList').querySelectorAll('input')) {
+    const m = metricById(input.dataset.mid), text = input.value.trim(), v = text ? parseValue(text, m.time) : null;
+    if (Number.isNaN(v)) return alert(`${m.name}: ${m.time ? 'enter a time like 12:30' : 'enter a number'}.`);
+    updates.push([m, v]);
+  }
+  for (const [m, v] of updates) {
+    // replace the old starting entry (entries don't change in place, so sync sees a delete + add)
+    const old = sortedEntries(m)[0];
+    if (old && old.date === oldStart) { data.entries = data.entries.filter(e => e !== old); data.deleted.push(old.id); }
+    if (v != null) data.entries.push({ id: uid(), metricId: m.id, date, value: v });
+  }
+  $('baseDlg').close(); save();
+};
 
 function renderHistory() {
   renderExercises();
