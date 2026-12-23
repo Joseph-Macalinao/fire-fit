@@ -2,229 +2,440 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d0d0f">
 <title>Fire Fit Tracker</title>
 <style>
-  :root { --bg:#f6f6f6; --surface:#fff; --text:#191919; --muted:#666; --line:#e2e2e2; --series:#257de0; --good:#008a17; --accent:#c62828; }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg:#111; --surface:#191919; --text:#efefef; --muted:#9c9c9c; --line:#383838; --series:#338ced; --good:#0aac23; --accent:#ef5350; }
+  :root {
+    color-scheme: dark;
+    --bg:#0d0d0f; --card:#17171a; --card2:#1f1f23; --line:#2a2a30;
+    --text:#f2f2f2; --muted:#9c9ca3; --series:#e76624; --good:#0aac23; --bad:#eb6263;
+    --fire:linear-gradient(135deg,#ff8a3d 0%,#ec4c2c 55%,#c81d25 100%);
   }
-  * { box-sizing: border-box; }
-  body { margin:0; font:16px/1.4 system-ui, sans-serif; background:var(--bg); color:var(--text); }
-  header { background:var(--accent); color:#fff; padding:14px 16px; }
-  header h1 { margin:0; font-size:1.25rem; }
-  main { max-width:760px; margin:0 auto; padding:12px; }
-  section, .card { background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:14px; margin-bottom:12px; }
-  h2 { font-size:1.05rem; margin:0 0 10px; }
-  form { display:flex; flex-wrap:wrap; gap:8px; align-items:end; }
-  label { display:flex; flex-direction:column; font-size:.8rem; color:var(--muted); gap:2px; }
-  input, select, button { font:inherit; padding:8px; border-radius:6px; border:1px solid var(--line); background:var(--surface); color:var(--text); }
+  * { box-sizing:border-box; }
+  body { margin:0; font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif; color:var(--text);
+    background:radial-gradient(1200px 500px at 50% -200px, rgba(236,76,44,.28), transparent 70%), var(--bg); min-height:100vh; }
+  button, input, select { font:inherit; color:inherit; }
   button { cursor:pointer; }
-  button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
-  button.link { border:none; background:none; color:var(--muted); padding:2px 6px; }
-  .row { display:flex; justify-content:space-between; align-items:baseline; gap:8px; flex-wrap:wrap; }
-  .big { font-size:1.6rem; font-weight:600; }
-  .muted { color:var(--muted); font-size:.85rem; }
-  .bar { height:8px; background:var(--line); border-radius:4px; overflow:hidden; margin:8px 0; }
-  .bar > div { height:100%; background:var(--series); border-radius:4px; }
+  :focus-visible { outline:2px solid #ff8a3d; outline-offset:2px; }
+
+  header { max-width:960px; margin:0 auto; padding:22px 18px 6px; display:flex; align-items:center; justify-content:space-between; gap:12px; }
+  .brand { display:flex; align-items:center; gap:12px; }
+  .logo { width:44px; height:44px; border-radius:12px; background:var(--fire); display:grid; place-items:center; font-size:24px; box-shadow:0 6px 24px rgba(236,76,44,.45); }
+  h1 { margin:0; font-size:1.35rem; letter-spacing:.14em; font-weight:800; }
+  .sub { margin:0; color:var(--muted); font-size:.8rem; letter-spacing:.04em; }
+  .pill { border:1px solid var(--line); background:var(--card); border-radius:999px; padding:7px 13px; font-size:.82rem; display:flex; align-items:center; gap:6px; white-space:nowrap; }
+  .pill .dot { width:8px; height:8px; border-radius:50%; background:var(--muted); }
+  .pill.ok .dot { background:var(--good); } .pill.err .dot { background:var(--bad); }
+  .pill.syncing .dot { background:#ff8a3d; animation:pulse 1s infinite; }
+  @keyframes pulse { 50% { opacity:.3; } }
+
+  main { max-width:960px; margin:0 auto; padding:12px 18px 120px; }
+  .hero { display:flex; align-items:center; gap:22px; padding:22px; border-radius:20px; margin-bottom:18px;
+    background:linear-gradient(160deg,#211613,#17171a 60%); border:1px solid #3a241c; }
+  .ring { width:112px; height:112px; flex:none; position:relative; }
+  .ring svg { transform:rotate(-90deg); }
+  .ring .pct { position:absolute; inset:0; display:grid; place-items:center; font-size:1.6rem; font-weight:800; }
+  .eyebrow { font-size:.72rem; letter-spacing:.16em; text-transform:uppercase; color:var(--muted); font-weight:600; }
+  .hero h2 { margin:2px 0 6px; font-size:1.5rem; }
+  .hero p { margin:0; color:var(--muted); font-size:.9rem; }
+
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(290px,1fr)); gap:14px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:18px; padding:16px 16px 12px; display:flex; flex-direction:column; transition:border-color .15s; }
+  .card:hover { border-color:#3a3a42; }
+  .card-top { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; }
+  .value { font-size:2rem; font-weight:800; letter-spacing:-.02em; line-height:1.1; margin-top:4px; }
+  .value small { font-size:.95rem; color:var(--muted); font-weight:600; margin-left:3px; }
+  .trend { font-size:.8rem; margin-top:2px; color:var(--muted); }
+  .trend.good { color:var(--good); } .trend.bad { color:var(--bad); }
+  .actions { display:flex; gap:6px; }
+  .icon { width:34px; height:34px; border-radius:10px; border:1px solid var(--line); background:var(--card2); display:grid; place-items:center; font-size:1.05rem; }
+  .icon.add { background:var(--fire); border:none; color:#fff; font-weight:700; }
+  .goalrow { display:flex; justify-content:space-between; font-size:.8rem; color:var(--muted); margin:14px 0 6px; }
+  .goalrow b { color:var(--text); font-weight:600; }
+  .bar { height:8px; background:var(--card2); border-radius:4px; overflow:hidden; }
+  .bar > div { height:100%; background:var(--fire); border-radius:4px; transition:width .5s; }
   .bar.done > div { background:var(--good); }
-  .chart { position:relative; }
-  .chart svg { width:100%; display:block; touch-action:none; }
-  .tip { position:absolute; top:0; pointer-events:none; background:var(--text); color:var(--surface); font-size:.8rem; padding:3px 7px; border-radius:4px; white-space:nowrap; transform:translateX(-50%); }
-  table { width:100%; border-collapse:collapse; font-size:.9rem; }
-  td, th { text-align:left; padding:4px; border-bottom:1px solid var(--line); }
-  details summary { cursor:pointer; color:var(--muted); font-size:.85rem; margin-top:6px; }
+  .chart { position:relative; margin-top:12px; }
+  .chart svg { width:100%; display:block; touch-action:pan-y; }
+  .tip { position:absolute; top:-6px; pointer-events:none; background:#f2f2f2; color:#111; font-size:.78rem; font-weight:600; padding:4px 8px; border-radius:6px; white-space:nowrap; transform:translateX(-50%); }
+  .empty { color:var(--muted); font-size:.88rem; padding:18px 0 6px; text-align:center; }
+  details { margin-top:6px; }
+  details summary { cursor:pointer; color:var(--muted); font-size:.8rem; padding:4px 0; }
+  table { width:100%; border-collapse:collapse; font-size:.86rem; }
+  td { padding:6px 4px; border-top:1px solid var(--line); }
+  td:last-child { text-align:right; }
+  .x { border:none; background:none; color:var(--muted); padding:2px 6px; }
+
+  .toolbar { display:flex; flex-wrap:wrap; gap:8px; margin-top:22px; }
+  .btn { border:1px solid var(--line); background:var(--card); border-radius:12px; padding:10px 14px; font-size:.9rem; cursor:pointer; }
+  .btn.primary { background:var(--fire); border:none; color:#fff; font-weight:700; }
+  .btn.danger { color:var(--bad); }
+  .fab { position:fixed; right:20px; bottom:calc(20px + env(safe-area-inset-bottom)); border:none; border-radius:999px; padding:15px 22px;
+    background:var(--fire); color:#fff; font-weight:800; font-size:1rem; letter-spacing:.04em; box-shadow:0 10px 30px rgba(236,76,44,.5); }
+
+  dialog { border:1px solid var(--line); background:var(--card); color:var(--text); border-radius:20px; padding:22px; width:min(420px,calc(100vw - 32px)); }
+  dialog::backdrop { background:rgba(0,0,0,.6); backdrop-filter:blur(3px); }
+  dialog h3 { margin:0 0 14px; font-size:1.15rem; }
+  dialog form { display:flex; flex-direction:column; gap:12px; }
+  dialog label { display:flex; flex-direction:column; gap:5px; font-size:.78rem; color:var(--muted); font-weight:600; letter-spacing:.03em; }
+  dialog input, dialog select { background:var(--card2); border:1px solid var(--line); border-radius:10px; padding:11px 12px; font-size:1rem; }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .dlg-actions { display:flex; gap:8px; justify-content:flex-end; margin-top:4px; }
+  .dlg-actions .spacer { flex:1; }
+  .hint { font-size:.8rem; color:var(--muted); margin:0; }
+  .hint a { color:#ff8a3d; }
+  ol.hint { padding-left:18px; line-height:1.6; }
+  [hidden] { display:none !important; }
 </style>
 </head>
 <body>
-<header><h1>🔥 Fire Fit Tracker</h1></header>
+<header>
+  <div class="brand">
+    <div class="logo" aria-hidden="true">🔥</div>
+    <div><h1>FIRE FIT</h1><p class="sub">Academy readiness tracker</p></div>
+  </div>
+  <button id="syncBtn" class="pill off"><span class="dot"></span><span id="syncText">Set up sync</span></button>
+</header>
+
 <main>
-  <section>
-    <h2>Log a result</h2>
-    <form id="log">
-      <label>Metric <select id="logMetric" required></select></label>
-      <label>Date <input id="logDate" type="date" required></label>
-      <label>Value <input id="logValue" required placeholder="e.g. 185 or 12:30"></label>
-      <button class="primary">Add</button>
-    </form>
-    <p class="muted" id="logHint"></p>
+  <section class="hero">
+    <div class="ring" id="ring"></div>
+    <div>
+      <div class="eyebrow">Overall readiness</div>
+      <h2 id="heroTitle">Let's get to work</h2>
+      <p id="heroSub"></p>
+    </div>
   </section>
 
-  <div id="cards"></div>
+  <div id="cards" class="grid"></div>
 
-  <section>
-    <h2>Add a metric</h2>
-    <form id="addMetric">
-      <label>Name <input id="mName" required placeholder="Bench press"></label>
-      <label>Unit <input id="mUnit" placeholder="lb" size="5"></label>
-      <label>Type <select id="mTime"><option value="">Number</option><option value="1">Time (m:ss)</option></select></label>
-      <label>Goal <input id="mGoal" placeholder="optional" size="8"></label>
-      <button>Add metric</button>
-    </form>
-  </section>
-
-  <section>
-    <h2>Backup</h2>
-    <p class="muted">Data is saved only in this browser. Export regularly so you don't lose it, and import to move it to another device.</p>
-    <button id="export">Export JSON</button>
-    <label style="display:inline-flex">Import <input id="import" type="file" accept="application/json"></label>
-  </section>
+  <div class="toolbar">
+    <button class="btn" id="addMetricBtn">+ Add metric</button>
+    <button class="btn" id="export">Export backup</button>
+    <label class="btn">Import backup<input id="import" type="file" accept="application/json" hidden></label>
+  </div>
 </main>
 
+<button class="fab" id="fab">+ LOG</button>
+
+<dialog id="logDlg">
+  <h3>Log a result</h3>
+  <form id="logForm">
+    <label>Metric <select id="logMetric" required></select></label>
+    <div class="two">
+      <label>Date <input id="logDate" type="date" required></label>
+      <label>Value <input id="logValue" required inputmode="decimal" autocomplete="off"></label>
+    </div>
+    <p class="hint" id="logHint"></p>
+    <div class="dlg-actions"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary">Save</button></div>
+  </form>
+</dialog>
+
+<dialog id="metricDlg">
+  <h3 id="metricTitle">Metric</h3>
+  <form id="metricForm">
+    <label>Name <input id="mName" required placeholder="Bench press"></label>
+    <div class="two">
+      <label>Type <select id="mTime"><option value="">Number</option><option value="1">Time (m:ss)</option></select></label>
+      <label>Unit <input id="mUnit" placeholder="lb, reps…"></label>
+    </div>
+    <label>Goal <input id="mGoal" placeholder="Optional" autocomplete="off"></label>
+    <div class="dlg-actions"><button type="button" class="btn danger" id="mDelete">Delete</button><span class="spacer"></span>
+      <button type="button" class="btn" data-close>Cancel</button><button class="btn primary">Save</button></div>
+  </form>
+</dialog>
+
+<dialog id="syncDlg">
+  <h3>Cloud sync</h3>
+  <form id="syncForm">
+    <p class="hint" id="syncState"></p>
+    <ol class="hint" id="syncSteps">
+      <li><a href="https://github.com/settings/tokens/new?scopes=gist&description=Fire%20Fit%20sync" target="_blank" rel="noopener">Create a GitHub token</a> with only the <b>gist</b> box ticked (pick a long expiration).</li>
+      <li>Paste it below. Do the same on each device. Your data lives in a private gist on your GitHub account.</li>
+    </ol>
+    <label id="tokenLabel">GitHub token <input id="tokenInput" type="password" autocomplete="off" placeholder="ghp_…"></label>
+    <div class="dlg-actions"><button type="button" class="btn danger" id="disconnect">Disconnect</button><span class="spacer"></span>
+      <button type="button" class="btn" data-close>Close</button><button class="btn primary" id="connectBtn">Connect</button></div>
+  </form>
+</dialog>
+
 <script type="module">
-import { parseValue, formatValue, progress } from './logic.js';
+import { parseValue, formatValue, progress, trend, merge } from './logic.js';
 
-const KEY = 'fireFitTracker';
-const id = () => Math.random().toString(36).slice(2, 10);
-const today = () => new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD in local time
+const KEY = 'fireFitTracker', TOKEN_KEY = 'fireFitToken', GIST_KEY = 'fireFitGist';
+const GIST_DESC = 'Fire Fit Tracker sync', GIST_FILE = 'fire-fit.json';
+const $ = id => document.getElementById(id);
+const uid = () => Math.random().toString(36).slice(2, 10);
+const today = () => new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD local
+const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 
-// Common fire academy / CPAT benchmarks; every goal is editable.
+// Fixed ids so fresh devices agree on the defaults. Common academy / CPAT benchmarks.
 const DEFAULT_METRICS = [
-  { name: 'Body weight', unit: 'lb', time: false, goal: null },
-  { name: 'CPAT full test', unit: '', time: true, goal: 620 },
-  { name: '1.5 mile run', unit: '', time: true, goal: 720 },
-  { name: 'Push-ups (max)', unit: 'reps', time: false, goal: 50 },
-  { name: 'Pull-ups (max)', unit: 'reps', time: false, goal: 10 },
-  { name: 'Plank', unit: '', time: true, goal: 180 },
-  { name: 'Deadlift 1RM', unit: 'lb', time: false, goal: null },
-].map(m => ({ id: id(), ...m }));
+  { id: 'bodyweight', name: 'Body weight', unit: 'lb', time: false, goal: null },
+  { id: 'cpat', name: 'CPAT full test', unit: '', time: true, goal: 620 },
+  { id: 'run15', name: '1.5 mile run', unit: '', time: true, goal: 720 },
+  { id: 'pushups', name: 'Push-ups (max)', unit: 'reps', time: false, goal: 50 },
+  { id: 'pullups', name: 'Pull-ups (max)', unit: 'reps', time: false, goal: 10 },
+  { id: 'plank', name: 'Plank', unit: '', time: true, goal: 180 },
+  { id: 'deadlift', name: 'Deadlift 1RM', unit: 'lb', time: false, goal: null },
+];
 
 function load() {
-  try { const d = JSON.parse(localStorage.getItem(KEY)); if (d?.metrics && d?.entries) return d; } catch {}
-  return { metrics: DEFAULT_METRICS, entries: [] };
+  try {
+    const d = JSON.parse(localStorage.getItem(KEY));
+    if (Array.isArray(d?.metrics) && Array.isArray(d?.entries)) {
+      if (!d.deleted) { d.deleted = []; if (!d.entries.length) d.pristine = true; } // data from before sync existed
+      return d;
+    }
+  } catch {}
+  return { metrics: structuredClone(DEFAULT_METRICS), entries: [], deleted: [], pristine: true };
 }
 let data = load();
-const save = () => { localStorage.setItem(KEY, JSON.stringify(data)); render(); };
-const metricById = mid => data.metrics.find(m => m.id === mid);
-const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-const fmt = (m, v) => formatValue(v, m.time) + (m.unit && !m.time ? ' ' + m.unit : '');
+const persist = () => localStorage.setItem(KEY, JSON.stringify(data));
+const save = () => { delete data.pristine; persist(); render(); scheduleSync(); };
+const metricById = id => data.metrics.find(m => m.id === id);
+const fmt = (m, v) => formatValue(v, m.time);
+const unitOf = m => m.unit && !m.time ? m.unit : '';
+const sortedEntries = m => data.entries.filter(e => e.metricId === m.id).sort((a, b) => a.date.localeCompare(b.date));
+const niceDate = d => new Date(d + 'T12:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 
-function chartSvg(m, entries, W) {
-  const H = 130, P = { l: 6, r: 6, t: 22, b: 8 };
+// ---------- rendering ----------
+function render() {
+  const sel = $('logMetric'), keep = sel.value;
+  sel.innerHTML = data.metrics.map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('');
+  if (metricById(keep)) sel.value = keep;
+
+  renderHero();
+  const cards = $('cards');
+  cards.innerHTML = '';
+  data.metrics.forEach((m, i) => {
+    const entries = sortedEntries(m), latest = entries.at(-1);
+    const p = progress(entries, m.goal), t = trend(entries, m.goal);
+    const card = document.createElement('article');
+    card.className = 'card';
+    const trendHtml = t ? `<div class="trend ${t.better == null ? '' : t.better ? 'good' : 'bad'}">${t.diff === 0 ? '— no change' :
+      `${t.diff > 0 ? '▲' : '▼'} ${esc(fmt(m, Math.abs(t.diff)))} ${esc(unitOf(m))} vs last`}</div>`
+      : `<div class="trend">${latest ? esc(niceDate(latest.date)) : 'No entries yet'}</div>`;
+    card.innerHTML = `
+      <div class="card-top">
+        <div><div class="eyebrow">${esc(m.name)}</div>
+          <div class="value">${latest ? esc(fmt(m, latest.value)) : '—'}${latest && unitOf(m) ? `<small>${esc(unitOf(m))}</small>` : ''}</div>
+          ${trendHtml}</div>
+        <div class="actions"><button class="icon" data-act="edit" aria-label="Edit ${esc(m.name)}">⋯</button>
+          <button class="icon add" data-act="log" aria-label="Log ${esc(m.name)}">+</button></div>
+      </div>
+      <div class="goalrow"><span>${m.goal == null ? 'No goal set' : `Goal <b>${esc(fmt(m, m.goal))} ${esc(unitOf(m))}</b>`}</span>
+        <span>${p == null ? '' : p >= 1 ? '✅ Goal met' : `<b>${Math.round(p * 100)}%</b> there`}</span></div>
+      <div class="bar ${p >= 1 ? 'done' : ''}"><div style="width:${(p ?? 0) * 100}%"></div></div>
+      ${entries.length ? '<div class="chart"></div>' : `<div class="empty">Tap + to log your first result</div>`}
+      ${entries.length ? `<details><summary>History (${entries.length})</summary><table>
+        ${[...entries].reverse().map(e => `<tr><td>${esc(niceDate(e.date))}</td><td>${esc(fmt(m, e.value))} ${esc(unitOf(m))}</td>
+          <td><button class="x" data-del="${esc(e.id)}" aria-label="Delete entry">✕</button></td></tr>`).join('')}</table></details>` : ''}`;
+    card.querySelector('[data-act=log]').onclick = () => openLog(m.id);
+    card.querySelector('[data-act=edit]').onclick = () => openMetric(m);
+    card.querySelectorAll('[data-del]').forEach(b => b.onclick = () => {
+      if (!confirm('Delete this entry?')) return;
+      data.entries = data.entries.filter(e => e.id !== b.dataset.del);
+      data.deleted.push(b.dataset.del); save();
+    });
+    cards.append(card); // in the DOM first so the chart can measure its width
+    if (entries.length) drawChart(card.querySelector('.chart'), m, entries, i);
+  });
+}
+
+function renderHero() {
+  const scored = data.metrics.map(m => progress(sortedEntries(m), m.goal)).filter(p => p != null);
+  const avg = scored.length ? scored.reduce((a, b) => a + b, 0) / scored.length : 0;
+  const met = scored.filter(p => p >= 1).length, last = data.entries.map(e => e.date).sort().at(-1);
+  const C = 2 * Math.PI * 48;
+  $('ring').innerHTML = `<svg width="112" height="112" viewBox="0 0 112 112" aria-hidden="true">
+      <defs><linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff8a3d"/><stop offset="1" stop-color="#c81d25"/></linearGradient></defs>
+      <circle cx="56" cy="56" r="48" fill="none" stroke="#2a2a30" stroke-width="10"/>
+      ${avg > 0 ? `<circle cx="56" cy="56" r="48" fill="none" stroke="url(#ringGrad)" stroke-width="10" stroke-linecap="round"
+        stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - avg)}"/>` : ''}</svg>
+    <div class="pct">${scored.length ? Math.round(avg * 100) + '%' : '—'}</div>`;
+  $('heroTitle').textContent = !scored.length ? "Let's get to work" : avg >= 1 ? 'Test ready 🔥' : avg >= .66 ? 'Closing in' : avg >= .33 ? 'Building momentum' : 'Just getting started';
+  $('heroSub').textContent = !scored.length ? 'Log results against your goals to see your readiness.'
+    : `${met} of ${scored.length} goals met${last ? ` · last logged ${niceDate(last)}` : ''}`;
+}
+
+function drawChart(el, m, entries, i) {
+  const W = el.clientWidth || 300, H = 120, P = { l: 6, r: 6, t: 20, b: 22 };
   const pts = entries.map(e => ({ ...e, t: Date.parse(e.date) }));
   const vals = pts.map(p => p.value).concat(m.goal ?? []);
   let lo = Math.min(...vals), hi = Math.max(...vals);
   if (lo === hi) { lo -= 1; hi += 1; }
-  const pad = (hi - lo) * 0.1; lo -= pad; hi += pad;
+  const pad = (hi - lo) * 0.12; lo -= pad; hi += pad;
   const t0 = pts[0].t, span = pts.at(-1).t - t0, n = pts.length;
   // all on one day: space by order instead of dividing by zero
-  const x = (t, i) => n === 1 ? W / 2 : P.l + (span ? (t - t0) / span : i / (n - 1)) * (W - P.l - P.r);
+  const x = (t, j) => n === 1 ? W / 2 : P.l + (span ? (t - t0) / span : j / (n - 1)) * (W - P.l - P.r);
   const y = v => P.t + (hi - v) / (hi - lo) * (H - P.t - P.b);
-  pts.forEach((p, i) => { p.x = x(p.t, i); p.y = y(p.value); });
-  const goal = m.goal == null ? '' :
-    `<line x1="0" x2="${W}" y1="${y(m.goal)}" y2="${y(m.goal)}" stroke="var(--good)" stroke-dasharray="4 4" stroke-width="1.5"/>
-     <text x="${W - 4}" y="${y(m.goal) - 4}" text-anchor="end" font-size="11" fill="var(--muted)">Goal ${esc(fmt(m, m.goal))}</text>`;
-  const path = pts.map((p, i) => `${i ? 'L' : 'M'}${p.x},${p.y}`).join('');
-  const dots = pts.map(p => `<circle cx="${p.x}" cy="${p.y}" r="4" fill="var(--series)" stroke="var(--surface)" stroke-width="2"/>`).join('');
-  return { pts, svg: `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(m.name)} over time">
-    ${goal}<path d="${path}" fill="none" stroke="var(--series)" stroke-width="2"/>${dots}
-    <line class="cross" y1="0" y2="${H}" stroke="var(--muted)" stroke-width="1" visibility="hidden"/></svg>` };
-}
-
-function render() {
-  const sel = document.getElementById('logMetric'), keep = sel.value;
-  sel.innerHTML = data.metrics.map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('');
-  if (metricById(keep)) sel.value = keep;
-  updateHint();
-
-  const cards = document.getElementById('cards');
-  cards.innerHTML = '';
-  for (const m of data.metrics) {
-    const entries = data.entries.filter(e => e.metricId === m.id).sort((a, b) => a.date.localeCompare(b.date));
-    const p = progress(entries, m.goal), latest = entries.at(-1);
-    const card = document.createElement('div');
-    card.className = 'card';
-    card.innerHTML = `
-      <div class="row"><h2>${esc(m.name)}</h2>
-        <span><button class="link" data-act="goal">Edit goal</button><button class="link" data-act="del">Delete</button></span></div>
-      <div class="row"><span class="big">${latest ? esc(fmt(m, latest.value)) : '—'}</span>
-        <span class="muted">${m.goal == null ? 'No goal set' : 'Goal: ' + esc(fmt(m, m.goal))}
-        ${p == null ? '' : ` · ${p >= 1 ? '✅ Goal met' : Math.round(p * 100) + '% there'}`}</span></div>
-      ${p == null ? '' : `<div class="bar ${p >= 1 ? 'done' : ''}"><div style="width:${p * 100}%"></div></div>`}
-      ${entries.length ? `<div class="chart"></div>` : '<p class="muted">No entries yet.</p>'}
-      ${entries.length ? `<details><summary>All entries (${entries.length})</summary><table><tr><th>Date</th><th>Value</th><th></th></tr>
-        ${[...entries].reverse().map(e => `<tr><td>${esc(e.date)}</td><td>${esc(fmt(m, e.value))}</td>
-          <td><button class="link" data-del-entry="${esc(e.id)}" aria-label="Delete entry">✕</button></td></tr>`).join('')}</table></details>` : ''}`;
-    card.querySelector('[data-act=goal]').onclick = () => {
-      const t = prompt(`Goal for ${m.name}${m.time ? ' (m:ss)' : ''} — leave blank for none`, m.goal == null ? '' : formatValue(m.goal, m.time));
-      if (t === null) return;
-      const g = parseValue(t, m.time);
-      if (t.trim() && Number.isNaN(g)) return alert('That is not a valid value.');
-      m.goal = t.trim() ? g : null; save();
-    };
-    card.querySelector('[data-act=del]').onclick = () => {
-      if (!confirm(`Delete "${m.name}" and all ${entries.length} of its entries?`)) return;
-      data.metrics = data.metrics.filter(x => x !== m);
-      data.entries = data.entries.filter(e => e.metricId !== m.id); save();
-    };
-    card.querySelectorAll('[data-del-entry]').forEach(b => b.onclick = () => {
-      if (!confirm('Delete this entry?')) return;
-      data.entries = data.entries.filter(e => e.id !== b.dataset.delEntry); save();
-    });
-    cards.append(card); // in the DOM first so the chart can measure its width
-    if (entries.length) attachChart(card.querySelector('.chart'), m, entries);
-  }
-}
-
-function attachChart(el, m, entries) {
-  const W = el.clientWidth || 300, { pts, svg } = chartSvg(m, entries, W);
-  el.innerHTML = svg + '<div class="tip" hidden></div>';
+  pts.forEach((p, j) => { p.x = x(p.t, j); p.y = y(p.value); });
+  const line = pts.map((p, j) => `${j ? 'L' : 'M'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join('');
+  const area = n > 1 ? `${line}L${pts.at(-1).x},${H - P.b}L${pts[0].x},${H - P.b}Z` : '';
+  const goal = m.goal == null ? '' : `<line x1="0" x2="${W}" y1="${y(m.goal)}" y2="${y(m.goal)}" stroke="var(--good)" stroke-dasharray="5 5" stroke-width="1.5" opacity=".8"/>
+    <text x="${W - 2}" y="${y(m.goal) - 5}" text-anchor="end" font-size="11" fill="var(--muted)">Goal ${esc(fmt(m, m.goal))}</text>`;
+  const dates = `<text x="${P.l}" y="${H - 4}" font-size="11" fill="var(--muted)">${esc(niceDate(pts[0].date))}</text>` +
+    (n > 1 ? `<text x="${W - P.r}" y="${H - 4}" text-anchor="end" font-size="11" fill="var(--muted)">${esc(niceDate(pts.at(-1).date))}</text>` : '');
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(m.name)} over time">
+    <defs><linearGradient id="area${i}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e76624" stop-opacity=".35"/><stop offset="1" stop-color="#e76624" stop-opacity="0"/></linearGradient></defs>
+    ${goal}${area ? `<path d="${area}" fill="url(#area${i})"/>` : ''}
+    <path d="${line}" fill="none" stroke="var(--series)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+    <line class="cross" y1="${P.t - 6}" y2="${H - P.b}" stroke="var(--muted)" stroke-width="1" visibility="hidden"/>
+    ${pts.map(p => `<circle cx="${p.x}" cy="${p.y}" r="4" fill="var(--series)" stroke="var(--card)" stroke-width="2"/>`).join('')}
+    ${dates}</svg><div class="tip" hidden></div>`;
   const s = el.querySelector('svg'), tip = el.querySelector('.tip'), cross = s.querySelector('.cross');
   s.onpointermove = ev => {
-    const r = s.getBoundingClientRect(), vx = (ev.clientX - r.left);
+    const r = s.getBoundingClientRect(), vx = ev.clientX - r.left;
     const p = pts.reduce((a, b) => Math.abs(b.x - vx) < Math.abs(a.x - vx) ? b : a);
     cross.setAttribute('x1', p.x); cross.setAttribute('x2', p.x); cross.setAttribute('visibility', 'visible');
-    tip.hidden = false; tip.textContent = `${p.date}: ${fmt(m, p.value)}`;
-    tip.style.left = Math.min(Math.max(p.x, 60), r.width - 60) + 'px';
+    tip.hidden = false; tip.textContent = `${niceDate(p.date)} · ${fmt(m, p.value)} ${unitOf(m)}`.trim();
+    tip.style.left = Math.min(Math.max(p.x, 70), r.width - 70) + 'px';
   };
   s.onpointerleave = () => { tip.hidden = true; cross.setAttribute('visibility', 'hidden'); };
 }
 
+// ---------- dialogs ----------
+document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
+
 function updateHint() {
-  const m = metricById(document.getElementById('logMetric').value);
-  document.getElementById('logHint').textContent = m ? (m.time ? 'Enter time as m:ss (e.g. 11:45)' : `Enter a number${m.unit ? ' in ' + m.unit : ''}`) : 'Add a metric first.';
+  const m = metricById($('logMetric').value);
+  $('logHint').textContent = !m ? 'Add a metric first.' : m.time ? 'Time as m:ss, e.g. 11:45' : `Number${m.unit ? ' in ' + m.unit : ''}`;
+  $('logValue').placeholder = m?.time ? '11:45' : '0';
+  $('logValue').inputMode = m?.time ? 'text' : 'decimal';
 }
-document.getElementById('logMetric').onchange = updateHint;
-document.getElementById('logDate').value = today();
-
-document.getElementById('log').onsubmit = ev => {
+function openLog(metricId) {
+  if (metricId) $('logMetric').value = metricId;
+  $('logDate').value = today(); $('logValue').value = '';
+  updateHint(); $('logDlg').showModal(); $('logValue').focus();
+}
+$('logMetric').onchange = updateHint;
+$('fab').onclick = () => openLog();
+$('logForm').onsubmit = ev => {
   ev.preventDefault();
-  const m = metricById(document.getElementById('logMetric').value);
-  const v = parseValue(document.getElementById('logValue').value, m?.time);
+  const m = metricById($('logMetric').value), v = parseValue($('logValue').value, m?.time);
   if (!m || Number.isNaN(v)) return alert(m?.time ? 'Enter a time like 11:45.' : 'Enter a number.');
-  data.entries.push({ id: id(), metricId: m.id, date: document.getElementById('logDate').value, value: v });
-  document.getElementById('logValue').value = '';
-  save();
+  data.entries.push({ id: uid(), metricId: m.id, date: $('logDate').value, value: v });
+  $('logDlg').close(); save();
 };
 
-document.getElementById('addMetric').onsubmit = ev => {
+let editing = null;
+function openMetric(m) {
+  editing = m;
+  $('metricTitle').textContent = m ? 'Edit metric' : 'New metric';
+  $('mName').value = m?.name ?? ''; $('mUnit').value = m?.unit ?? '';
+  $('mTime').value = m?.time ? '1' : ''; $('mTime').disabled = !!m; // switching type would garble existing values
+  $('mGoal').value = m?.goal == null ? '' : formatValue(m.goal, m.time);
+  $('mDelete').hidden = !m;
+  $('metricDlg').showModal();
+}
+$('addMetricBtn').onclick = () => openMetric(null);
+$('metricForm').onsubmit = ev => {
   ev.preventDefault();
-  const time = !!document.getElementById('mTime').value, gText = document.getElementById('mGoal').value;
-  const goal = gText.trim() ? parseValue(gText, time) : null;
-  if (Number.isNaN(goal)) return alert('Goal is not a valid value.');
-  data.metrics.push({ id: id(), name: document.getElementById('mName').value.trim(), unit: document.getElementById('mUnit').value.trim(), time, goal });
-  ev.target.reset(); save();
+  const time = editing ? editing.time : !!$('mTime').value, gText = $('mGoal').value.trim();
+  const goal = gText ? parseValue(gText, time) : null;
+  if (Number.isNaN(goal)) return alert(time ? 'Goal should be a time like 12:00.' : 'Goal should be a number.');
+  const fields = { name: $('mName').value.trim(), unit: $('mUnit').value.trim(), goal, updated: Date.now() };
+  if (editing) Object.assign(editing, fields); else data.metrics.push({ id: uid(), time, ...fields });
+  $('metricDlg').close(); save();
+};
+$('mDelete').onclick = () => {
+  const m = editing, ids = data.entries.filter(e => e.metricId === m.id).map(e => e.id);
+  if (!confirm(`Delete "${m.name}" and its ${ids.length} entries?`)) return;
+  data.metrics = data.metrics.filter(x => x !== m);
+  data.entries = data.entries.filter(e => e.metricId !== m.id);
+  data.deleted.push(m.id, ...ids);
+  $('metricDlg').close(); save();
 };
 
-document.getElementById('export').onclick = () => {
+// ---------- backup ----------
+$('export').onclick = () => {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
   a.download = `fire-fit-${today()}.json`; a.click();
 };
-document.getElementById('import').onchange = async ev => {
+$('import').onchange = async ev => {
   const f = ev.target.files[0]; if (!f) return;
   try {
     const d = JSON.parse(await f.text());
     if (!Array.isArray(d.metrics) || !Array.isArray(d.entries)) throw 0;
-    if (!confirm('Replace all current data with this file?')) return;
-    data = d; save();
-  } catch { alert('That file is not a valid Fire Fit export.'); }
+    if (!confirm('Merge this backup into your current data?')) return;
+    data = merge(data, { deleted: [], ...d, pristine: false }); save();
+  } catch { alert('That file is not a valid Fire Fit backup.'); }
   ev.target.value = '';
 };
+
+// ---------- cloud sync (private GitHub gist) ----------
+let syncQueue = Promise.resolve(), syncTimer, status = ['off', 'Set up sync'];
+const token = () => localStorage.getItem(TOKEN_KEY);
+
+function setStatus(state, text) {
+  status = [state, text];
+  $('syncBtn').className = 'pill ' + state; $('syncText').textContent = text;
+  $('syncState').textContent = { ok: '✓ Connected. Changes sync automatically.', err: `⚠ ${text}. Check your token or connection.`,
+    syncing: 'Syncing…', off: 'Keep your phone and computer in sync.' }[state];
+  const on = !!token();
+  $('syncSteps').hidden = on; $('tokenLabel').hidden = on; $('connectBtn').hidden = on; $('disconnect').hidden = !on;
+}
+
+async function gh(path, opts = {}) {
+  const r = await fetch('https://api.github.com' + path, { ...opts, cache: 'no-store',
+    headers: { Authorization: `Bearer ${token()}`, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' } });
+  if (r.status === 404 && path.startsWith('/gists/')) localStorage.removeItem(GIST_KEY); // gist was deleted; recreate next time
+  if (!r.ok) throw new Error(r.status === 401 ? 'Token rejected' : `GitHub error ${r.status}`);
+  return r.json();
+}
+
+async function findGist() {
+  const saved = localStorage.getItem(GIST_KEY);
+  if (saved) return { id: saved };
+  // shortcut: only scans the newest 100 gists; fine unless the account has more than that
+  const g = (await gh('/gists?per_page=100')).find(g => g.description === GIST_DESC && g.files[GIST_FILE]);
+  if (g) { localStorage.setItem(GIST_KEY, g.id); return { id: g.id }; }
+  const created = await gh('/gists', { method: 'POST', body: JSON.stringify({ description: GIST_DESC, public: false,
+    files: { [GIST_FILE]: { content: JSON.stringify(data) } } }) });
+  localStorage.setItem(GIST_KEY, created.id);
+  return { id: created.id, fresh: true };
+}
+
+async function syncNow() {
+  if (!token()) return setStatus('off', 'Set up sync');
+  setStatus('syncing', 'Syncing');
+  try {
+    const { id, fresh } = await findGist();
+    if (!fresh) {
+      const raw = (await gh('/gists/' + id)).files[GIST_FILE]?.content;
+      const merged = raw ? merge(data, JSON.parse(raw)) : data;
+      const out = JSON.stringify(merged);
+      if (JSON.stringify(data) !== out) { data = merged; persist(); render(); }
+      if (raw !== out) await gh('/gists/' + id, { method: 'PATCH', body: JSON.stringify({ files: { [GIST_FILE]: { content: out } } }) });
+    }
+    setStatus('ok', 'Synced');
+  } catch (e) { setStatus('err', e.message || 'Sync failed'); }
+}
+const sync = () => (syncQueue = syncQueue.then(syncNow)); // one at a time
+function scheduleSync() { clearTimeout(syncTimer); syncTimer = setTimeout(sync, 800); }
+
+$('syncBtn').onclick = () => { setStatus(...status); $('syncDlg').showModal(); };
+$('syncForm').onsubmit = ev => {
+  ev.preventDefault();
+  const t = $('tokenInput').value.trim();
+  if (!t) return;
+  localStorage.setItem(TOKEN_KEY, t); $('tokenInput').value = '';
+  sync();
+};
+$('disconnect').onclick = () => {
+  if (!confirm('Stop syncing on this device? Your data stays here and in the cloud.')) return;
+  localStorage.removeItem(TOKEN_KEY); localStorage.removeItem(GIST_KEY); setStatus('off', 'Set up sync');
+};
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sync(); });
+addEventListener('online', sync);
 
 let resizeTimer;
 addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(render, 150); });
 render();
+sync();
 </script>
 </body>
 </html>
