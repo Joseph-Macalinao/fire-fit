@@ -533,7 +533,7 @@ function renderWeek() {
   $('startSuggested').hidden = !focus.length;
   $('groups').innerHTML = GROUPS.map(g => {
     const r = recs.find(x => x.id === g.id), isFocus = focus.includes(r);
-    return `<div class="grp ${isFocus ? 'focus' : ''}"><div class="grp-top"><span>${esc(g.label)}</span><span>${r.done}/${g.target} ${g.id === 'cardio' ? 'sessions' : 'sets'}</span></div>
+    return `<div class="grp ${isFocus ? 'focus' : ''}"><div class="grp-top"><span>${esc(g.label)}</span><span>${r.done}/${g.target} ${g.id === 'cardio' ? 'sessions' : g.target === 1 ? 'workout' : 'workouts'}</span></div>
       <div class="bar ${r.ratio >= 1 ? 'done' : ''}"><div style="width:${Math.min(1, r.ratio) * 100}%"></div></div>
       <div class="tag">${isFocus ? (g.id === 'cardio' ? 'Focus next · log cardio' : 'Focus next') : r.ratio >= 1 ? '✅ Done for the week' : r.recent ? 'Trained recently · let it recover' : '&nbsp;'}</div></div>`;
   }).join('');
