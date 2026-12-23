@@ -45,3 +45,35 @@ const fresh = { metrics: [M('run', 0, 720)], entries: [], deleted: [], pristine:
 assert.deepEqual(merge(fresh, pc), pc);
 assert.deepEqual(merge(pc, fresh), pc);
 console.log('merge tests passed');
+
+import { GROUPS, groupOf, weekStart, recommend, suggestSession } from './logic.js';
+assert.equal(groupOf(' deadlift '), 'hinge');
+assert.equal(groupOf('Zumba'), null);
+assert.equal(weekStart('2026-12-24'), '2026-12-21'); // Thu -> Mon
+assert.equal(weekStart('2026-12-21'), '2026-12-21');
+assert.equal(weekStart('2026-12-27'), '2026-12-21'); // Sunday belongs to the week before it
+const W = (id, date, exercises) => ({ id, date, exercises });
+const X = (name, sets, extra = {}) => ({ name, group: groupOf(name), sets, reps: '5', weight: null, ...extra });
+const wos = [
+  W('w0', '2026-12-18', [X('Pull-ups', 10), X('Back squat', 3, { weight: 185 })]), // last week: doesn't count
+  W('w1', '2026-12-21', [X('Back squat', 4, { weight: 205 }), X('Bench press', 4), X('Deadlift', 3), X('Plank', 3)]),
+  W('w2', '2026-12-23', [X('Back squat', 3), X('Overhead press', 4), X('Farmer carry', 3)]),
+];
+const r = recommend(wos, '2026-12-24');
+assert.equal(r.find(g => g.id === 'legs').done, 7);
+assert.equal(r.find(g => g.id === 'pull').done, 0); // last week's pull-ups excluded
+assert.deepEqual(r.slice(0, 2).map(g => g.id), ['pull', 'cardio']); // nothing done there
+assert.ok(r.find(g => g.id === 'carry').recent); // trained yesterday -> pushed back
+assert.ok(r.findIndex(g => g.id === 'carry') > r.findIndex(g => g.id === 'hinge'));
+const s = suggestSession(wos, '2026-12-24');
+assert.equal(s.length, 4);
+assert.deepEqual(s.slice(0, 2).map(x => x.name), ['Pull-ups', 'Stair climber (vest)']);
+assert.equal(s[0].sets, 10); // prefilled from the last time
+assert.equal(s[1].sets, 1);
+const legs = suggestSession(wos, '2026-12-24', 7).find(x => x.group === 'legs');
+assert.equal(legs.name, 'Front squat'); // back squat already done this week -> rotate
+// merge keeps workouts and their deletions
+const mw = merge({ metrics: [], entries: [], workouts: [wos[1]], deleted: [] }, { metrics: [], entries: [], workouts: [wos[2], wos[0]], deleted: ['w0'] });
+assert.deepEqual(mw.workouts.map(w => w.id), ['w1', 'w2']);
+assert.equal(GROUPS.length, 7);
+console.log('workout tests passed');
