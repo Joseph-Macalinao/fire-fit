@@ -24,3 +24,34 @@ export function progress(entries, goal) {
   if (start === goal) return latest === goal ? 1 : 0;
   return Math.min(1, Math.max(0, (latest - start) / (goal - start)));
 }
+
+// Change since the previous entry; better is null when there's no goal to judge by.
+export function trend(entries, goal) {
+  if (entries.length < 2) return null;
+  const sorted = [...entries].sort((a, b) => a.date.localeCompare(b.date));
+  const diff = sorted.at(-1).value - sorted.at(-2).value;
+  const better = goal == null || diff === 0 ? null : (diff > 0) === (goal > sorted[0].value);
+  return { diff, better };
+}
+
+// Merge two copies of the data (this device + cloud). Entries union by id, deletions
+// are tombstoned so they don't come back, and the newer edit of a metric wins.
+// A "pristine" copy (fresh device, nothing logged yet) yields to the other side,
+// so a new phone doesn't add duplicate default metrics.
+export function merge(a, b) {
+  const clean = ({ pristine, ...d }) => d;
+  if (b.pristine) return clean(a);
+  if (a.pristine) return clean(b);
+  const deleted = [...new Set([...(a.deleted || []), ...(b.deleted || [])])];
+  const gone = new Set(deleted);
+  const metrics = new Map();
+  for (const m of [...a.metrics, ...b.metrics]) {
+    const cur = metrics.get(m.id);
+    if (!cur || (m.updated || 0) > (cur.updated || 0)) metrics.set(m.id, m);
+  }
+  const live = [...metrics.values()].filter(m => !gone.has(m.id));
+  const ids = new Set(live.map(m => m.id));
+  const entries = new Map();
+  for (const e of [...a.entries, ...b.entries]) if (!gone.has(e.id) && ids.has(e.metricId)) entries.set(e.id, e);
+  return { metrics: live, entries: [...entries.values()], deleted };
+}

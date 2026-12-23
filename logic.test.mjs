@@ -21,3 +21,27 @@ assert.equal(progress([e('2026-01-01', 20), e('2026-02-01', 10)], 50), 0);
 assert.equal(progress([], 50), null);
 assert.equal(progress([e('2026-01-01', 20)], null), null);
 console.log('all tests passed');
+
+import { trend, merge } from './logic.js';
+assert.equal(trend([e('2026-01-01', 800)], 720), null);
+assert.deepEqual(trend([e('2026-01-01', 800), e('2026-01-05', 780)], 720), { diff: -20, better: true });
+assert.deepEqual(trend([e('2026-01-01', 30), e('2026-01-05', 28)], 50), { diff: -2, better: false });
+assert.equal(trend([e('2026-01-01', 200), e('2026-01-05', 198)], null).better, null);
+
+const M = (id, updated, goal) => ({ id, name: id, updated, goal });
+const E = (id, metricId) => ({ id, metricId, date: '2026-01-01', value: 1 });
+const phone = { metrics: [M('run', 5, 700), M('push', 1, 50)], entries: [E('p1', 'run'), E('x', 'push')], deleted: ['c2'] };
+const pc = { metrics: [M('run', 2, 720), M('push', 1, 50), M('dl', 1, 400)], entries: [E('c1', 'run'), E('c2', 'run'), E('d1', 'dl')], deleted: ['x'] };
+const m = merge(pc, phone);
+assert.deepEqual(m.metrics.map(x => x.id), ['run', 'push', 'dl']);
+assert.equal(m.metrics[0].goal, 700); // newer edit wins
+assert.deepEqual(m.entries.map(x => x.id).sort(), ['c1', 'd1', 'p1']); // both deletions stick
+// same result either way round
+assert.deepEqual(new Set(merge(phone, pc).entries.map(x => x.id)), new Set(m.entries.map(x => x.id)));
+// deleting a metric drops its entries
+assert.deepEqual(merge(pc, { ...phone, deleted: ['dl'] }).entries.map(x => x.id).includes('d1'), false);
+// fresh device yields
+const fresh = { metrics: [M('run', 0, 720)], entries: [], deleted: [], pristine: true };
+assert.deepEqual(merge(fresh, pc), pc);
+assert.deepEqual(merge(pc, fresh), pc);
+console.log('merge tests passed');
