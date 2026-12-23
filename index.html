@@ -201,6 +201,14 @@
   .wrow input, .wrow select { background:var(--card); padding:9px 10px; min-width:0; width:100%; }
   .wrow .x { align-self:end; font-size:1.1rem; padding:9px 6px; }
   #woRows { display:flex; flex-direction:column; gap:10px; }
+  .row-tools, .setlist { grid-column:1/-1; }
+  .row-tools { display:flex; justify-content:flex-end; margin-top:-2px; }
+  .sets-lines { display:flex; flex-direction:column; gap:6px; margin-bottom:8px; }
+  .setline { display:grid; grid-template-columns:48px 1fr 1fr 34px; gap:6px; align-items:center; }
+  .setline .setno { font-size:.75rem; color:var(--muted); font-weight:600; }
+  .setline input { background:var(--card); padding:9px 10px; min-width:0; width:100%; }
+  .setline .x { padding:6px; justify-self:center; }
+  .sethead { display:grid; grid-template-columns:48px 1fr 1fr 34px; gap:6px; font-size:.7rem; color:var(--muted); font-weight:600; letter-spacing:.04em; margin-bottom:4px; }
 </style>
 </head>
 <body>
@@ -371,7 +379,7 @@
 </dialog>
 
 <script type="module">
-import { parseValue, formatValue, progress, trend, merge, GROUPS, groupOf, weekStart, recommend, suggestSession, parseDuration, pace, cardioWeeks, exerciseSeries, sinceStart, advise, outlook } from './logic.js';
+import { parseValue, formatValue, progress, trend, merge, GROUPS, groupOf, weekStart, recommend, suggestSession, parseDuration, pace, cardioWeeks, exerciseSeries, sinceStart, advise, outlook, summarizeSets, setsText } from './logic.js';
 
 const KEY = 'fireFitTracker', TOKEN_KEY = 'fireFitToken', GIST_KEY = 'fireFitGist';
 const GIST_DESC = 'Fire Fit Tracker sync', GIST_FILE = 'fire-fit.json';
@@ -514,7 +522,7 @@ function drawChart(el, m, entries, key) {
 // ---------- workouts ----------
 const groupLabel = id => GROUPS.find(g => g.id === id)?.label ?? id;
 const setsReps = x => x.sets && x.reps ? `${x.sets}×${x.reps}` : x.sets ? `${x.sets} sets` : x.reps || '';
-const exText = x => [x.name, setsReps(x), x.weight ? '@' + x.weight : ''].filter(Boolean).join(' ');
+const exText = x => setsText(x) ? `${x.name} ${setsText(x)}` : [x.name, setsReps(x), x.weight ? '@' + x.weight : ''].filter(Boolean).join(' ');
 
 function renderWeek() {
   const t = today(), recs = recommend(data.workouts, t, data.cardio);
@@ -548,22 +556,68 @@ function addRow(x = {}) {
   row.innerHTML = `<label class="name">Exercise <input list="exList" autocomplete="off" placeholder="Back squat"></label>
     <button type="button" class="x" aria-label="Remove exercise">✕</button>
     <label class="grpsel">Group <select><option value="">Other (not counted)</option>${GROUPS.map(g => `<option value="${g.id}">${esc(g.label)}</option>`).join('')}</select></label>
-    <label>Sets <input type="number" min="1" step="1" inputmode="numeric" placeholder="–"></label>
-    <label>Reps <input autocomplete="off" placeholder="8" title="Reps, or a time/distance like 20 min"></label>
-    <label>Weight <input type="number" min="0" step="any" inputmode="decimal" placeholder="lb"></label>
+    <label class="f-sets">Sets <input type="number" min="1" step="1" inputmode="numeric" placeholder="–"></label>
+    <label class="f-reps">Reps <input autocomplete="off" placeholder="8" title="Reps, or a time/distance like 20 min"></label>
+    <label class="f-wt">Weight <input type="number" min="0" step="any" inputmode="decimal" placeholder="lb"></label>
+    <div class="setlist" hidden><div class="sethead"><span></span><span>Reps</span><span>Weight (lb)</span><span></span></div>
+      <div class="sets-lines"></div><button type="button" class="mini addset">+ Add set</button></div>
+    <div class="row-tools"><button type="button" class="linkish perset"></button></div>
     <div class="advice" hidden></div>`;
-  const [name, sets, reps, weight] = row.querySelectorAll('input'), group = row.querySelector('select');
+  const q = sel => row.querySelector(sel);
+  const name = q('.name input'), sets = q('.f-sets input'), reps = q('.f-reps input'), weight = q('.f-wt input'), group = q('select');
   name.value = x.name ?? ''; group.value = x.group ?? ''; sets.value = x.sets ?? ''; reps.value = x.reps ?? ''; weight.value = x.weight ?? '';
+  // per-set mode: one line per set with its own reps and weight
+  const lines = q('.sets-lines'), toNum = v => v === '' || Number.isNaN(Number(v)) ? null : Number(v);
+  const renumber = () => lines.querySelectorAll('.setno').forEach((el, i) => { el.textContent = `Set ${i + 1}`; });
+  const addSetLine = (st = {}) => {
+    const d = document.createElement('div');
+    d.className = 'setline';
+    d.innerHTML = `<span class="setno"></span><input class="s-reps" autocomplete="off" placeholder="reps" aria-label="Reps">
+      <input class="s-wt" type="number" min="0" step="any" inputmode="decimal" placeholder="lb" aria-label="Weight"><button type="button" class="x" aria-label="Remove set">✕</button>`;
+    d.querySelector('.s-reps').value = st.reps ?? ''; d.querySelector('.s-wt').value = st.weight ?? '';
+    d.querySelector('.x').onclick = () => { d.remove(); renumber(); };
+    lines.append(d); renumber();
+    return d;
+  };
+  row.readSets = () => [...lines.children].map(d => ({ reps: d.querySelector('.s-reps').value.trim(), weight: toNum(d.querySelector('.s-wt').value) }))
+    .filter(st => st.reps || st.weight != null);
+  const setMode = perSet => {
+    row.dataset.mode = perSet ? 'sets' : '';
+    for (const i of [sets, reps, weight]) i.closest('label').hidden = perSet;
+    q('.setlist').hidden = !perSet;
+    q('.perset').textContent = perSet ? '↩ Same for every set' : 'Sets differ? Log each set';
+  };
+  q('.perset').onclick = () => {
+    if (row.dataset.mode !== 'sets') {
+      // keep lines from an earlier toggle so switching back and forth doesn't flatten them
+      if (!lines.children.length) for (let i = 0; i < (parseInt(sets.value, 10) || 3); i++) addSetLine({ reps: reps.value, weight: toNum(weight.value) });
+      setMode(true);
+    } else {
+      const sl = row.readSets();
+      if (sl.length) { const sm = summarizeSets(sl); sets.value = sm.sets; reps.value = sm.reps; weight.value = sm.weight ?? ''; }
+      setMode(false);
+    }
+  };
+  q('.addset').onclick = () => {
+    const last = lines.lastElementChild;
+    addSetLine(last ? { reps: last.querySelector('.s-reps').value, weight: toNum(last.querySelector('.s-wt').value) } : {}).querySelector('.s-reps').focus();
+  };
+  if (x.setList?.length) x.setList.forEach(addSetLine);
+  setMode(!!x.setList?.length);
   const adviceEl = row.querySelector('.advice');
   const showAdvice = () => {
     const past = data.workouts.filter(w => w !== editingWo && w.date <= $('woDate').value);
     const a = name.value.trim() && advise(past, name.value, group.value || groupOf(name.value));
     adviceEl.hidden = !a;
     if (!a) return;
-    const n = a.next, fmtSet = v => [setsReps(v), v.weight ? `@ ${v.weight} lb` : ''].filter(Boolean).join(' ') || 'no numbers';
+    const n = a.next, fmtSet = v => setsText(v) ?? ([setsReps(v), v.weight ? `@ ${v.weight} lb` : ''].filter(Boolean).join(' ') || 'no numbers');
     adviceEl.innerHTML = `<div>Last time (${esc(niceDate(a.last.date))}): ${esc(fmtSet(a.last))}<br><b>Try ${esc(fmtSet(n))}</b> · ${esc(a.why)}</div>
       <button type="button" class="mini">Use</button>`;
-    adviceEl.querySelector('button').onclick = () => { sets.value = n.sets ?? ''; reps.value = n.reps ?? ''; weight.value = n.weight ?? ''; };
+    adviceEl.querySelector('button').onclick = () => {
+      sets.value = n.sets ?? ''; reps.value = n.reps ?? ''; weight.value = n.weight ?? '';
+      if (n.setList) { lines.innerHTML = ''; n.setList.forEach(addSetLine); }
+      setMode(!!n.setList);
+    };
   };
   name.oninput = () => { const g = groupOf(name.value); if (g) group.value = g; showAdvice(); };
   showAdvice();
@@ -584,9 +638,14 @@ $('addRow').onclick = () => addRow().focus();
 $('woForm').onsubmit = ev => {
   ev.preventDefault();
   const exercises = [...$('woRows').children].map(row => {
-    const [name, sets, reps, weight] = row.querySelectorAll('input');
-    return { name: name.value.trim(), group: row.querySelector('select').value, sets: parseInt(sets.value, 10) || null,
-      reps: reps.value.trim(), weight: weight.value === '' || Number.isNaN(Number(weight.value)) ? null : Number(weight.value) };
+    const q = sel => row.querySelector(sel), base = { name: q('.name input').value.trim(), group: q('select').value };
+    if (row.dataset.mode === 'sets') {
+      const setList = row.readSets();
+      if (setList.length) return { ...base, ...summarizeSets(setList), setList }; // summary keeps charts/advice/volume working
+    }
+    const w = q('.f-wt input').value;
+    return { ...base, sets: parseInt(q('.f-sets input').value, 10) || null, reps: q('.f-reps input').value.trim(),
+      weight: w === '' || Number.isNaN(Number(w)) ? null : Number(w) };
   }).filter(x => x.name); // blank rows are ignored
   if (!exercises.length) return alert('Add at least one exercise name.');
   const fields = { date: $('woDate').value, exercises, updated: Date.now() };
@@ -617,7 +676,7 @@ function renderExercises() {
       <div class="goalrow"><span>Best <b>${esc(best)} lb</b>${latest === best && pts.length > 1 ? ' 🏆' : ''}</span>
         <span>${pts.length > 1 ? `<b>${since >= 0 ? '+' : ''}${since} lb</b> since ${esc(niceDate(pts[0].date))}` : ''}</span></div>
       ${pts.length > 1 ? '<div class="chart"></div>' : '<div class="empty">Log it again to start a trend line</div>'}
-      ${(a => a ? `<div class="next">🎯 Next time: <b>${esc([setsReps(a.next), a.next.weight ? `@ ${a.next.weight} lb` : ''].filter(Boolean).join(' '))}</b><small>${esc(a.why)}</small></div>` : '')(advise(data.workouts, ex.name))}`;
+      ${(a => a ? `<div class="next">🎯 Next time: <b>${esc(setsText(a.next) ?? [setsReps(a.next), a.next.weight ? `@ ${a.next.weight} lb` : ''].filter(Boolean).join(' '))}</b><small>${esc(a.why)}</small></div>` : '')(advise(data.workouts, ex.name))}`;
     el.append(card);
     if (pts.length > 1) drawChart(card.querySelector('.chart'), { name: ex.name, time: false, unit: 'lb', goal: null }, pts, 'ex' + i);
   });
@@ -742,7 +801,7 @@ function renderHistory() {
         <div class="wo-btns"><button class="mini" data-wo="${esc(w.id)}" data-act="repeat">Repeat</button><button class="mini" data-wo="${esc(w.id)}" data-act="edit">Edit</button>
           <button class="mini danger" data-wo="${esc(w.id)}" data-act="del" aria-label="Delete workout">✕</button></div></div>
       <table>${w.exercises.map(x => `<tr><td><span class="grp-dot" title="${esc(groupLabel(x.group))}"></span>${esc(x.name)}</td>
-        <td>${esc(setsReps(x).replace('×', ' × '))}</td><td>${x.weight ? esc(x.weight) + ' lb' : ''}</td></tr>`).join('')}</table></div>`).join('')}`).join('');
+        ${setsText(x) ? `<td colspan="2">${esc(setsText(x).replaceAll('×', ' × '))}${x.weight ? ' lb' : ''}</td>` : `<td>${esc(setsReps(x).replace('×', ' × '))}</td><td>${x.weight ? esc(x.weight) + ' lb' : ''}</td>`}</tr>`).join('')}</table></div>`).join('')}`).join('');
   $('history').querySelectorAll('[data-wo]').forEach(b => b.onclick = () => {
     const w = data.workouts.find(x => x.id === b.dataset.wo);
     if (b.dataset.act === 'repeat') openWorkout(w.exercises);
