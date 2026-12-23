@@ -102,3 +102,19 @@ assert.equal(merge({ metrics: [], entries: [], workouts: [v2], deleted: [] }, { 
 assert.equal(merge({ metrics: [], entries: [], workouts: [v1], deleted: [] }, { metrics: [], entries: [], workouts: [v2], deleted: [] }).workouts[0].updated, 2);
 assert.equal(merge({ metrics: [], entries: [], cardio: [cardio[0]], deleted: ['c2'] }, { metrics: [], entries: [], cardio: [cardio[1]], deleted: [] }).cardio.length, 1);
 console.log('cardio tests passed');
+
+import { exerciseSeries } from './logic.js';
+const es = exerciseSeries([
+  W('a', '2026-12-01', [X('Back squat', 3, { weight: 185 }), X('Back squat', 2, { weight: 205 }), X('Pull-ups', 3)]),
+  W('c', '2026-12-10', [{ name: 'Bench press', group: 'push', sets: null, reps: '', weight: 155 }]),
+  W('b', '2026-12-08', [X('back squat ', 3, { weight: 215 })]),
+]);
+assert.deepEqual(es.map(e => e.name), ['Bench press', 'back squat ']); // newest first, no-weight pull-ups skipped
+assert.deepEqual(es[1].points, [{ date: '2026-12-01', value: 205 }, { date: '2026-12-08', value: 215 }]); // heaviest per day
+// optional fields: no sets counts as 1, no group isn't counted
+const ro = recommend([W('o', '2026-12-22', [{ name: 'Squat', group: 'legs', sets: null }, { name: 'Yoga', group: '', sets: 5 }])], '2026-12-22');
+assert.equal(ro.find(g => g.id === 'legs').done, 1);
+assert.equal(ro.reduce((n, g) => n + g.done, 0), 1);
+assert.equal(pace({ seconds: null, distance: 3 }), null);
+assert.equal(cardioWeeks([{ date: '2026-12-22', seconds: null, distance: 2 }], '2026-12-22').at(-1).minutes, 0);
+console.log('exercise + optional tests passed');

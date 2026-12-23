@@ -79,7 +79,8 @@
   dialog h3 { margin:0 0 14px; font-size:1.15rem; }
   dialog form { display:flex; flex-direction:column; gap:12px; }
   dialog label { display:flex; flex-direction:column; gap:5px; font-size:.78rem; color:var(--muted); font-weight:600; letter-spacing:.03em; }
-  dialog input, dialog select { background:var(--card2); border:1px solid var(--line); border-radius:10px; padding:11px 12px; font-size:1rem; }
+  dialog label { min-width:0; }
+  dialog input, dialog select { width:100%; min-width:0; background:var(--card2); border:1px solid var(--line); border-radius:10px; padding:11px 12px; font-size:1rem; }
   .two { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
   .dlg-actions { display:flex; gap:8px; justify-content:flex-end; margin-top:4px; }
   .dlg-actions .spacer { flex:1; }
@@ -113,11 +114,34 @@
   .crow:first-child { border-top:none; }
   .c-ico { width:38px; height:38px; flex:none; border-radius:11px; background:var(--card2); display:grid; place-items:center; font-size:1.1rem; }
   .c-body { flex:1; min-width:0; }
-  .c-body b { font-size:.95rem; } .c-body .when { color:var(--muted); font-size:.8rem; margin-left:6px; }
+  .c-body b { font-size:.95rem; } .c-body .when { color:var(--muted); font-size:.8rem; }
   .c-stats { font-size:.86rem; margin-top:2px; } .c-stats span { white-space:nowrap; }
   .c-notes { font-size:.82rem; color:var(--muted); margin-top:3px; font-style:italic; overflow-wrap:anywhere; }
   textarea { font:inherit; color:inherit; background:var(--card2); border:1px solid var(--line); border-radius:10px; padding:11px 12px; resize:vertical; min-height:60px; }
   .three { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+  dialog { max-height:calc(100vh - 24px); overflow:auto; }
+  fieldset { border:none; padding:0; margin:0; min-width:0; }
+  legend { font-size:.78rem; color:var(--muted); font-weight:600; letter-spacing:.03em; padding:0; margin-bottom:6px; }
+  legend em { font-style:normal; font-weight:400; opacity:.8; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; }
+  .chip { position:relative; display:flex; }
+  .chip input { position:absolute; opacity:0; pointer-events:none; }
+  .chip span { display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:8px 13px; border-radius:999px; border:1px solid var(--line);
+    background:var(--card2); font-size:.86rem; cursor:pointer; user-select:none; width:100%; transition:background .12s; }
+  .chip input:checked + span { background:var(--fire); border-color:transparent; color:#fff; font-weight:600; }
+  .chip input:focus-visible + span { outline:2px solid #ff8a3d; outline-offset:2px; }
+  .act-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; }
+  .act-grid .chip span { flex-direction:column; gap:2px; border-radius:12px; padding:9px 2px; font-size:.72rem; text-align:center; line-height:1.15; }
+  .act-grid .chip span i { font-style:normal; font-size:1.35rem; }
+  .diff { display:grid; grid-template-columns:repeat(5,1fr); gap:5px; }
+  .diff .chip span { border-radius:10px; padding:9px 2px; font-size:.74rem; flex-direction:column; gap:3px; }
+  .diff .chip span b { display:block; height:4px; width:70%; border-radius:2px; background:currentColor; opacity:.35; }
+  .diff .chip span b.l1 { width:20%; } .diff .chip span b.l2 { width:35%; } .diff .chip span b.l3 { width:50%; } .diff .chip span b.l4 { width:65%; } .diff .chip span b.l5 { width:80%; }
+  .opt-note { font-size:.75rem; color:var(--muted); margin:-4px 0 0; }
+  .ctag { font-size:.7rem; padding:2px 8px; border-radius:999px; background:var(--card2); color:var(--muted); margin-left:6px; white-space:nowrap; font-weight:600; vertical-align:2px; }
+  .ctag.hot { color:#ff8a3d; background:#2a1713; }
+  .sec { margin:6px 2px 10px; }
+  .sec + .grid { margin-bottom:8px; }
 
   .week { background:var(--card); border:1px solid var(--line); border-radius:20px; padding:20px; margin-bottom:18px; }
   .week-head { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap; }
@@ -194,6 +218,9 @@
     <div><div class="eyebrow">History</div><h2>Past workouts</h2><p id="histSub"></p></div>
     <button class="btn primary" id="histLog">+ Log a workout</button>
   </div>
+  <div class="eyebrow sec">Exercise progress · heaviest weight each session</div>
+  <div class="grid" id="exProgress"></div>
+  <div class="eyebrow sec" style="margin-top:22px">Past workouts</div>
   <div id="history"></div>
 </div>
 
@@ -236,25 +263,28 @@
 
 <dialog id="cardioDlg">
   <h3 id="cardioTitle">Log cardio</h3>
-  <form id="cardioForm">
+  <form id="cardioForm" novalidate>
+    <fieldset><legend>Activity</legend><div class="act-grid" id="cActs"></div></fieldset>
+    <label id="cOtherWrap" hidden>What was it? <input id="cOther" autocomplete="off" placeholder="e.g. Hill sprints"></label>
+    <p class="opt-note">Only the activity is required. Fill in whatever else you have.</p>
     <div class="two">
-      <label>Type <input id="cType" list="cardioTypes" required autocomplete="off" placeholder="Run"></label>
       <label>Date <input id="cDate" type="date" required></label>
+      <label>Duration <input id="cDur" autocomplete="off" placeholder="30 or 28:30"></label>
     </div>
     <div class="two">
-      <label>Duration <input id="cDur" required autocomplete="off" placeholder="30 or 28:30"></label>
-      <label>Distance (mi) <input id="cDist" type="number" min="0" step="any" inputmode="decimal" placeholder="Optional"></label>
+      <label>Distance <input id="cDist" type="number" min="0" step="any" inputmode="decimal" placeholder="mi"></label>
+      <label>Calories <input id="cCal" type="number" min="0" step="1" inputmode="numeric" placeholder="kcal"></label>
     </div>
-    <div class="three">
-      <label>Avg HR <input id="cHr" type="number" min="30" max="250" step="1" inputmode="numeric" placeholder="bpm"></label>
-      <label>Vest / ruck <input id="cVest" type="number" min="0" step="any" inputmode="decimal" placeholder="lb"></label>
-      <label>Effort <select id="cRpe"></select></label>
+    <fieldset><legend>Session type <em>(optional)</em></legend><div class="chips" id="cStyles"></div></fieldset>
+    <fieldset><legend>Difficulty <em>(optional)</em></legend><div class="diff" id="cDiffs"></div></fieldset>
+    <div class="two">
+      <label>Avg heart rate <input id="cHr" type="number" min="30" max="250" step="1" inputmode="numeric" placeholder="bpm"></label>
+      <label>Max heart rate <input id="cHrMax" type="number" min="30" max="250" step="1" inputmode="numeric" placeholder="bpm"></label>
     </div>
-    <label>Notes <textarea id="cNotes" placeholder="Intervals, how it felt, route…"></textarea></label>
-    <p class="hint">Duration: plain number = minutes, or m:ss / h:mm:ss. Effort = how hard it felt, 1–10.</p>
+    <label>Vest / pack weight <input id="cVest" type="number" min="0" step="any" inputmode="decimal" placeholder="lb, for vest stairs or rucks"></label>
+    <label>Notes <textarea id="cNotes" placeholder="Intervals, route, how it felt…"></textarea></label>
     <div class="dlg-actions"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary">Save</button></div>
   </form>
-  <datalist id="cardioTypes"></datalist>
 </dialog>
 
 <dialog id="metricDlg">
@@ -286,7 +316,7 @@
 </dialog>
 
 <script type="module">
-import { parseValue, formatValue, progress, trend, merge, GROUPS, groupOf, weekStart, recommend, suggestSession, CARDIO_TYPES, parseDuration, pace, cardioWeeks } from './logic.js';
+import { parseValue, formatValue, progress, trend, merge, GROUPS, groupOf, weekStart, recommend, suggestSession, parseDuration, pace, cardioWeeks, exerciseSeries } from './logic.js';
 
 const KEY = 'fireFitTracker', TOKEN_KEY = 'fireFitToken', GIST_KEY = 'fireFitGist';
 const GIST_DESC = 'Fire Fit Tracker sync', GIST_FILE = 'fire-fit.json';
@@ -369,7 +399,7 @@ function render() {
       data.deleted.push(b.dataset.del); save();
     });
     cards.append(card); // in the DOM first so the chart can measure its width
-    if (entries.length) drawChart(card.querySelector('.chart'), m, entries, i);
+    if (entries.length) drawChart(card.querySelector('.chart'), m, entries, 'm' + i);
   });
 }
 
@@ -389,7 +419,7 @@ function renderHero() {
     : `${met} of ${scored.length} goals met${last ? ` · last logged ${niceDate(last)}` : ''}`;
 }
 
-function drawChart(el, m, entries, i) {
+function drawChart(el, m, entries, key) {
   const W = el.clientWidth || 300, H = 120, P = { l: 6, r: 6, t: 20, b: 22 };
   const pts = entries.map(e => ({ ...e, t: Date.parse(e.date) }));
   const vals = pts.map(p => p.value).concat(m.goal ?? []);
@@ -408,8 +438,8 @@ function drawChart(el, m, entries, i) {
   const dates = `<text x="${P.l}" y="${H - 4}" font-size="11" fill="var(--muted)">${esc(niceDate(pts[0].date))}</text>` +
     (n > 1 ? `<text x="${W - P.r}" y="${H - 4}" text-anchor="end" font-size="11" fill="var(--muted)">${esc(niceDate(pts.at(-1).date))}</text>` : '');
   el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(m.name)} over time">
-    <defs><linearGradient id="area${i}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e76624" stop-opacity=".35"/><stop offset="1" stop-color="#e76624" stop-opacity="0"/></linearGradient></defs>
-    ${goal}${area ? `<path d="${area}" fill="url(#area${i})"/>` : ''}
+    <defs><linearGradient id="area-${key}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e76624" stop-opacity=".35"/><stop offset="1" stop-color="#e76624" stop-opacity="0"/></linearGradient></defs>
+    ${goal}${area ? `<path d="${area}" fill="url(#area-${key})"/>` : ''}
     <path d="${line}" fill="none" stroke="var(--series)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
     <line class="cross" y1="${P.t - 6}" y2="${H - P.b}" stroke="var(--muted)" stroke-width="1" visibility="hidden"/>
     ${pts.map(p => `<circle cx="${p.x}" cy="${p.y}" r="4" fill="var(--series)" stroke="var(--card)" stroke-width="2"/>`).join('')}
@@ -427,7 +457,8 @@ function drawChart(el, m, entries, i) {
 
 // ---------- workouts ----------
 const groupLabel = id => GROUPS.find(g => g.id === id)?.label ?? id;
-const exText = x => `${x.name} ${x.sets}×${x.reps || '?'}${x.weight ? ' @' + x.weight : ''}`;
+const setsReps = x => x.sets && x.reps ? `${x.sets}×${x.reps}` : x.sets ? `${x.sets} sets` : x.reps || '';
+const exText = x => [x.name, setsReps(x), x.weight ? '@' + x.weight : ''].filter(Boolean).join(' ');
 
 function renderWeek() {
   const t = today(), recs = recommend(data.workouts, t, data.cardio);
@@ -458,14 +489,14 @@ $('exList').innerHTML = GROUPS.flatMap(g => g.exercises).map(e => `<option value
 function addRow(x = {}) {
   const row = document.createElement('div');
   row.className = 'wrow';
-  row.innerHTML = `<label class="name">Exercise <input list="exList" required autocomplete="off" placeholder="Back squat"></label>
+  row.innerHTML = `<label class="name">Exercise <input list="exList" autocomplete="off" placeholder="Back squat"></label>
     <button type="button" class="x" aria-label="Remove exercise">✕</button>
-    <label class="grpsel">Group <select required><option value="">Pick…</option>${GROUPS.map(g => `<option value="${g.id}">${esc(g.label)}</option>`).join('')}</select></label>
-    <label>Sets <input type="number" min="1" step="1" required inputmode="numeric"></label>
+    <label class="grpsel">Group <select><option value="">Other (not counted)</option>${GROUPS.map(g => `<option value="${g.id}">${esc(g.label)}</option>`).join('')}</select></label>
+    <label>Sets <input type="number" min="1" step="1" inputmode="numeric" placeholder="–"></label>
     <label>Reps <input autocomplete="off" placeholder="8" title="Reps, or a time/distance like 20 min"></label>
     <label>Weight <input type="number" min="0" step="any" inputmode="decimal" placeholder="lb"></label>`;
   const [name, sets, reps, weight] = row.querySelectorAll('input'), group = row.querySelector('select');
-  name.value = x.name ?? ''; group.value = x.group ?? ''; sets.value = x.sets ?? 3; reps.value = x.reps ?? ''; weight.value = x.weight ?? '';
+  name.value = x.name ?? ''; group.value = x.group ?? ''; sets.value = x.sets ?? ''; reps.value = x.reps ?? ''; weight.value = x.weight ?? '';
   name.oninput = () => { const g = groupOf(name.value); if (g) group.value = g; };
   row.querySelector('.x').onclick = () => row.remove();
   $('woRows').append(row);
@@ -485,10 +516,10 @@ $('woForm').onsubmit = ev => {
   ev.preventDefault();
   const exercises = [...$('woRows').children].map(row => {
     const [name, sets, reps, weight] = row.querySelectorAll('input');
-    return { name: name.value.trim(), group: row.querySelector('select').value, sets: parseInt(sets.value, 10),
-      reps: reps.value.trim(), weight: weight.value === '' ? null : Number(weight.value) };
-  });
-  if (!exercises.length) return alert('Add at least one exercise.');
+    return { name: name.value.trim(), group: row.querySelector('select').value, sets: parseInt(sets.value, 10) || null,
+      reps: reps.value.trim(), weight: weight.value === '' || Number.isNaN(Number(weight.value)) ? null : Number(weight.value) };
+  }).filter(x => x.name); // blank rows are ignored
+  if (!exercises.length) return alert('Add at least one exercise name.');
   const fields = { date: $('woDate').value, exercises, updated: Date.now() };
   if (editingWo) Object.assign(editingWo, fields); else data.workouts.push({ id: uid(), ...fields });
   $('woDlg').close(); save();
@@ -500,9 +531,30 @@ const removeItem = (key, id, what) => {
   data[key] = data[key].filter(x => x.id !== id); data.deleted.push(id); save();
 };
 
+function renderExercises() {
+  const series = exerciseSeries(data.workouts), el = $('exProgress');
+  el.innerHTML = series.length ? '' : '<div class="panel empty">Add weights to your workout exercises and a chart for each one shows up here.</div>';
+  series.forEach((ex, i) => {
+    const pts = ex.points, latest = pts.at(-1).value, prev = pts.at(-2)?.value, best = Math.max(...pts.map(p => p.value));
+    const diff = prev == null ? null : latest - prev, since = latest - pts[0].value;
+    const card = document.createElement('article');
+    card.className = 'card';
+    card.innerHTML = `<div class="eyebrow">${esc(ex.name)}</div>
+      <div class="value">${esc(latest)}<small>lb</small></div>
+      <div class="trend ${diff > 0 ? 'good' : diff < 0 ? 'bad' : ''}">${diff == null ? `First logged ${esc(niceDate(pts[0].date))}` : diff === 0 ? '— same as last time'
+        : `${diff > 0 ? '▲' : '▼'} ${Math.abs(diff)} lb vs last time`}</div>
+      <div class="goalrow"><span>Best <b>${esc(best)} lb</b>${latest === best && pts.length > 1 ? ' 🏆' : ''}</span>
+        <span>${pts.length > 1 ? `<b>${since >= 0 ? '+' : ''}${since} lb</b> since ${esc(niceDate(pts[0].date))}` : ''}</span></div>
+      ${pts.length > 1 ? '<div class="chart"></div>' : '<div class="empty">Log it again to start a trend line</div>'}`;
+    el.append(card);
+    if (pts.length > 1) drawChart(card.querySelector('.chart'), { name: ex.name, time: false, unit: 'lb', goal: null }, pts, 'ex' + i);
+  });
+}
+
 function renderHistory() {
-  const all = [...data.workouts].sort((a, b) => b.date.localeCompare(a.date));
-  const totalSets = all.reduce((n, w) => n + w.exercises.reduce((m, x) => m + x.sets, 0), 0);
+  renderExercises();
+  const all = [...data.workouts].reverse().sort((a, b) => b.date.localeCompare(a.date));
+  const totalSets = all.reduce((n, w) => n + w.exercises.reduce((m, x) => m + (x.sets || 1), 0), 0);
   $('histSub').textContent = all.length ? `${all.length} workouts · ${totalSets} sets logged` : '';
   if (!all.length) { $('history').innerHTML = '<div class="panel empty">No workouts yet. Log your first one and it shows up here.</div>'; return; }
   const weeks = new Map();
@@ -510,13 +562,13 @@ function renderHistory() {
   // shortcut: renders every workout; add paging if the list gets into the hundreds
   $('history').innerHTML = [...weeks].map(([start, ws]) => `
     <div class="wk-head"><span class="eyebrow">Week of ${esc(niceDate(start))}</span>
-      <span>${ws.length} workout${ws.length > 1 ? 's' : ''} · ${ws.reduce((n, w) => n + w.exercises.reduce((m, x) => m + x.sets, 0), 0)} sets</span></div>
+      <span>${ws.length} workout${ws.length > 1 ? 's' : ''} · ${ws.reduce((n, w) => n + w.exercises.reduce((m, x) => m + (x.sets || 1), 0), 0)} sets</span></div>
     ${ws.map(w => `<div class="wo">
       <div class="wo-top"><div><b>${esc(longDate(w.date))}</b><span class="muted">${w.exercises.length} exercises</span></div>
         <div class="wo-btns"><button class="mini" data-wo="${esc(w.id)}" data-act="repeat">Repeat</button><button class="mini" data-wo="${esc(w.id)}" data-act="edit">Edit</button>
           <button class="mini danger" data-wo="${esc(w.id)}" data-act="del" aria-label="Delete workout">✕</button></div></div>
       <table>${w.exercises.map(x => `<tr><td><span class="grp-dot" title="${esc(groupLabel(x.group))}"></span>${esc(x.name)}</td>
-        <td>${x.sets} × ${esc(x.reps || '?')}</td><td>${x.weight ? esc(x.weight) + ' lb' : ''}</td></tr>`).join('')}</table></div>`).join('')}`).join('');
+        <td>${esc(setsReps(x).replace('×', ' × '))}</td><td>${x.weight ? esc(x.weight) + ' lb' : ''}</td></tr>`).join('')}</table></div>`).join('')}`).join('');
   $('history').querySelectorAll('[data-wo]').forEach(b => b.onclick = () => {
     const w = data.workouts.find(x => x.id === b.dataset.wo);
     if (b.dataset.act === 'repeat') openWorkout(w.exercises);
@@ -534,21 +586,25 @@ function renderCardio() {
   const weeks = cardioWeeks(data.cardio, today()), now = weeks.at(-1);
   const runs = data.cardio.filter(c => c.date >= now.start && pace(c));
   const avgPace = runs.length ? runs.reduce((a, c) => a + c.seconds, 0) / runs.reduce((a, c) => a + c.distance, 0) : null;
-  const target = GROUPS.find(g => g.id === 'cardio').target;
+  const target = GROUPS.find(g => g.id === 'cardio').target, hrs = data.cardio.filter(c => c.date >= now.start && c.hr).map(c => c.hr);
   $('cardioTiles').innerHTML = [
     ['Sessions this week', `${now.sessions}<small>/ ${target}</small>`],
     ['Time this week', `${Math.floor(now.minutes / 60)}:${String(Math.round(now.minutes % 60)).padStart(2, '0')}<small>h:mm</small>`],
     ['Distance this week', `${Math.round(now.miles * 10) / 10}<small>mi</small>`],
     ['Avg pace this week', avgPace ? `${dur(avgPace)}<small>/mi</small>` : '—'],
+    ['Calories this week', `${data.cardio.filter(c => c.date >= now.start).reduce((a, c) => a + (c.calories || 0), 0)}<small>kcal</small>`],
+    ['Avg heart rate', hrs.length ? `${Math.round(hrs.reduce((a, b) => a + b, 0) / hrs.length)}<small>bpm</small>` : '—'],
   ].map(([k, v]) => `<div class="tile"><div class="eyebrow">${k}</div><div class="big">${v}</div></div>`).join('');
   drawBars($('cardioChart'), weeks);
 
-  const list = [...data.cardio].sort((a, b) => b.date.localeCompare(a.date));
+  const list = [...data.cardio].reverse().sort((a, b) => b.date.localeCompare(a.date));
   $('cardioList').innerHTML = list.length ? list.map(c => {
-    const stats = [dur(c.seconds), c.distance ? `${c.distance} mi` : '', pace(c) ? `${dur(pace(c))}/mi` : '', c.hr ? `♥ ${c.hr}` : '',
+    const stats = [c.seconds ? dur(c.seconds) : '', c.distance ? `${c.distance} mi` : '', pace(c) ? `${dur(pace(c))}/mi` : '',
+      c.hr || c.hrMax ? `♥ ${c.hr ?? '–'}${c.hrMax ? ` avg · ${c.hrMax} max` : ''}` : '', c.calories ? `${c.calories} kcal` : '',
       c.vest ? `${c.vest} lb load` : '', c.rpe ? `Effort ${c.rpe}/10` : ''].filter(Boolean);
     return `<div class="crow"><div class="c-ico" aria-hidden="true">${cardioIcon(c.type)}</div>
-      <div class="c-body"><b>${esc(c.type)}</b><span class="when">${esc(longDate(c.date))}</span>
+      <div class="c-body"><b>${esc(c.type)}</b>${c.style ? `<span class="ctag">${esc(c.style)}</span>` : ''}${c.difficulty ? `<span class="ctag ${c.difficulty >= 3 ? 'hot' : ''}">${esc(DIFFS[c.difficulty - 1] ?? '')}</span>` : ''}
+        <div class="when" style="margin:1px 0 0">${esc(longDate(c.date))}</div>
         <div class="c-stats">${stats.map(x => `<span>${esc(x)}</span>`).join(' · ')}</div>
         ${c.notes ? `<div class="c-notes">${esc(c.notes)}</div>` : ''}</div>
       <div class="wo-btns"><button class="mini" data-c="${esc(c.id)}" data-act="edit">Edit</button>
@@ -580,24 +636,47 @@ function drawBars(el, weeks) {
   s.onpointerleave = () => { tip.hidden = true; };
 }
 
-$('cardioTypes').innerHTML = CARDIO_TYPES.map(t => `<option value="${esc(t)}">`).join('');
+const ACTIVITIES = [['Run', 'Run', '🏃'], ['Stair climber', 'Stairs', '🪜'], ['Stair climber (weighted vest)', 'Vest stairs', '🦺'], ['Ruck', 'Ruck', '🎒'],
+  ['Incline walk', 'Incline walk', '🥾'], ['Rower', 'Row', '🚣'], ['Bike', 'Bike', '🚴'], ['Assault bike', 'Air bike', '💨'],
+  ['Swim', 'Swim', '🏊'], ['Elliptical', 'Elliptical', '⭕'], ['Jump rope', 'Jump rope', '🪢'], ['Other', 'Other', '➕']];
+const STYLES = ['Easy', 'Steady', 'Tempo', 'Intervals', 'HIIT', 'Long'];
+const DIFFS = ['Easy', 'Moderate', 'Hard', 'Very hard', 'All-out'];
+const chip = (name, value, inner) => `<label class="chip"><input type="radio" name="${name}" value="${esc(value)}"><span>${inner}</span></label>`;
+$('cActs').innerHTML = ACTIVITIES.map(([v, label, icon]) => chip('cAct', v, `<i aria-hidden="true">${icon}</i>${esc(label)}`)).join('');
+$('cStyles').innerHTML = STYLES.map(v => chip('cStyle', v, esc(v))).join('');
+$('cDiffs').innerHTML = DIFFS.map((v, i) => chip('cDiff', i + 1, `${esc(v)}<b class="l${i + 1}"></b>`)).join('');
+const radio = name => $('cardioForm').querySelector(`input[name=${name}]:checked`)?.value ?? '';
+const setRadio = (name, v) => $('cardioForm').querySelectorAll(`input[name=${name}]`).forEach(r => r.checked = r.value === String(v ?? ''));
+// optional choices: tapping the selected one again clears it
+$('cardioForm').querySelectorAll('input[name=cStyle], input[name=cDiff]').forEach(r => {
+  r.closest('label').addEventListener('pointerdown', () => { r.dataset.was = r.checked; }); // taps land on the label, not the hidden input
+  r.addEventListener('click', () => { if (r.dataset.was === 'true') r.checked = false; r.dataset.was = ''; });
+});
+const syncOther = () => { $('cOtherWrap').hidden = radio('cAct') !== 'Other'; };
+$('cActs').addEventListener('change', syncOther);
+
 let editingCardio = null;
 function openCardio(c = null) {
   editingCardio = c;
   $('cardioTitle').textContent = c ? 'Edit cardio' : 'Log cardio';
-  $('cType').value = c?.type ?? ''; $('cDate').value = c?.date ?? today();
-  $('cDur').value = c ? dur(c.seconds) : ''; $('cDist').value = c?.distance ?? ''; $('cHr').value = c?.hr ?? '';
-  $('cVest').value = c?.vest ?? ''; $('cRpe').value = c?.rpe ?? ''; $('cNotes').value = c?.notes ?? '';
+  const known = !c || ACTIVITIES.some(([v]) => v === c.type);
+  setRadio('cAct', !c ? '' : known ? c.type : 'Other'); $('cOther').value = known ? '' : c.type; syncOther();
+  setRadio('cStyle', c?.style); setRadio('cDiff', c?.difficulty);
+  $('cDate').value = c?.date ?? today(); $('cDur').value = c?.seconds ? dur(c.seconds) : '';
+  for (const [id, k] of [['cDist', 'distance'], ['cHr', 'hr'], ['cHrMax', 'hrMax'], ['cCal', 'calories'], ['cVest', 'vest'], ['cNotes', 'notes']]) $(id).value = c?.[k] ?? '';
   $('cardioDlg').showModal();
 }
-$('cRpe').innerHTML = '<option value="">–</option>' + Array.from({ length: 10 }, (_, i) => `<option>${i + 1}</option>`).join('');
 $('cardioForm').onsubmit = ev => {
   ev.preventDefault();
-  const seconds = parseDuration($('cDur').value);
-  if (!(seconds > 0)) return alert('Enter a duration like 30 (minutes) or 28:30.');
-  const num = id => $(id).value === '' ? null : Number($(id).value);
-  const fields = { date: $('cDate').value, type: $('cType').value.trim(), seconds, distance: num('cDist'), hr: num('cHr'),
-    vest: num('cVest'), rpe: num('cRpe'), notes: $('cNotes').value.trim(), updated: Date.now() };
+  let type = radio('cAct');
+  if (type === 'Other') type = $('cOther').value.trim() || 'Other';
+  if (!type) return alert('Pick an activity.');
+  const durText = $('cDur').value.trim(), seconds = durText ? parseDuration(durText) : null;
+  if (durText && !(seconds > 0)) return alert('Duration should look like 30 (minutes) or 28:30.');
+  const num = id => $(id).value === '' || Number.isNaN(Number($(id).value)) ? null : Number($(id).value);
+  const fields = { date: $('cDate').value || today(), type, style: radio('cStyle') || null, difficulty: Number(radio('cDiff')) || null,
+    seconds, distance: num('cDist'), hr: num('cHr'), hrMax: num('cHrMax'), calories: num('cCal'), vest: num('cVest'),
+    notes: $('cNotes').value.trim(), updated: Date.now() };
   if (editingCardio) Object.assign(editingCardio, fields); else data.cardio.push({ id: uid(), ...fields });
   $('cardioDlg').close(); save();
 };

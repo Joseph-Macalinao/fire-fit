@@ -94,7 +94,7 @@ export function recommend(workouts, today, cardio = []) {
   const start = weekStart(today), yesterday = shift(today, -1);
   const done = {}, recent = {};
   for (const w of workouts) for (const x of w.exercises) {
-    if (w.date >= start && w.date <= today) done[x.group] = (done[x.group] || 0) + x.sets;
+    if (w.date >= start && w.date <= today && x.group) done[x.group] = (done[x.group] || 0) + (x.sets || 1); // no sets entered = 1
     if (w.date >= yesterday && w.date <= today) recent[x.group] = true;
   }
   return GROUPS.map(g => {
@@ -120,14 +120,28 @@ export function suggestSession(workouts, today, n = 4, cardio = []) {
 // ---------- cardio ----------
 // "30" = 30 minutes, "28:30" = 28 min 30 s, "1:05:00" = 1 h 5 min. Returns seconds.
 export const parseDuration = text => String(text).includes(':') ? parseValue(text, true) : parseValue(text, false) * 60;
-export const pace = c => c.distance > 0 ? c.seconds / c.distance : null; // seconds per mile
+export const pace = c => c.distance > 0 && c.seconds > 0 ? c.seconds / c.distance : null; // seconds per mile
 
 // Totals for the last n weeks (oldest first), Monday-start weeks.
 export function cardioWeeks(cardio, today, n = 8) {
   const weeks = Array.from({ length: n }, (_, i) => ({ start: shift(weekStart(today), -7 * (n - 1 - i)), minutes: 0, miles: 0, sessions: 0 }));
   for (const c of cardio) {
     const w = weeks.find(w => c.date >= w.start && c.date < shift(w.start, 7));
-    if (w) { w.minutes += c.seconds / 60; w.miles += c.distance || 0; w.sessions++; }
+    if (w) { w.minutes += (c.seconds || 0) / 60; w.miles += c.distance || 0; w.sessions++; }
   }
   return weeks;
+}
+
+// Heaviest weight per day for every exercise that has a weight logged, newest-trained exercise first.
+export function exerciseSeries(workouts) {
+  const byName = new Map();
+  for (const w of [...workouts].sort((a, b) => a.date.localeCompare(b.date))) for (const x of w.exercises) {
+    if (!(x.weight > 0)) continue;
+    const key = norm(x.name), cur = byName.get(key) ?? { name: x.name, points: [] };
+    cur.name = x.name;
+    const last = cur.points.at(-1);
+    if (last?.date === w.date) last.value = Math.max(last.value, x.weight); else cur.points.push({ date: w.date, value: x.weight });
+    byName.set(key, cur);
+  }
+  return [...byName.values()].sort((a, b) => b.points.at(-1).date.localeCompare(a.points.at(-1).date));
 }
