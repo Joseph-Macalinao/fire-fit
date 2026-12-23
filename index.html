@@ -165,14 +165,17 @@
   .daystrip button.done b::after { content:' ✓'; color:var(--good); }
   .daystrip button.today-chip { color:#ff8a3d; }
   .titems { display:flex; flex-direction:column; gap:8px; }
-  .titem { display:flex; align-items:center; gap:12px; background:var(--card2); border:1px solid var(--line); border-radius:14px; padding:12px 14px; cursor:pointer; }
+  .titem { display:flex; align-items:center; background:var(--card2); border:1px solid var(--line); border-radius:14px; }
+  .titem .tcheck { padding:12px 6px 12px 14px; cursor:pointer; display:flex; }
+  .titem .tinfo { flex:1; min-width:0; display:flex; align-items:center; gap:8px; text-align:left; background:none; border:none; color:inherit; font:inherit; padding:12px 14px 12px 6px; cursor:pointer; }
+  .titem .tinfo span { flex:1; min-width:0; } .titem .tinfo i { font-style:normal; color:var(--muted); font-size:.75rem; white-space:nowrap; }
   .titem input { position:absolute; opacity:0; pointer-events:none; }
   .titem .tbox { width:26px; height:26px; flex:none; border-radius:8px; border:2px solid #4a4a52; display:grid; place-items:center; font-weight:800; color:#fff; }
   .titem input:checked + .tbox { background:var(--fire); border-color:transparent; }
   .titem input:checked + .tbox::after { content:'✓'; }
   .titem input:focus-visible + .tbox { outline:2px solid #ff8a3d; outline-offset:2px; }
-  .titem input:checked ~ div b { text-decoration:line-through; color:var(--muted); }
-  .titem div { flex:1; min-width:0; } .titem b { display:block; font-size:.98rem; } .titem small { color:var(--muted); font-size:.8rem; }
+  .titem:has(input:checked) .tinfo b { text-decoration:line-through; color:var(--muted); }
+  .titem b { display:block; font-size:.98rem; } .titem small { color:var(--muted); font-size:.8rem; }
   .titem small em { font-style:normal; color:#ff8a3d; font-weight:600; }
   .today-foot { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
   .alert { border-radius:12px; padding:11px 13px; font-size:.85rem; margin:8px 0; line-height:1.4; }
@@ -208,6 +211,15 @@
   .chg.good, .srow-foot .good { color:var(--good); } .chg.bad, .srow-foot .bad { color:var(--bad); }
   .srow-foot { display:flex; justify-content:space-between; gap:8px; font-size:.76rem; color:var(--muted); margin-top:6px; flex-wrap:wrap; }
   .srow-foot b { color:var(--text); }
+  .howfig svg { width:100%; max-height:200px; display:block; margin:4px 0 8px; }
+  .howfig .fig line, .howfig .far line { stroke:#f3ece6; stroke-width:5; stroke-linecap:round; }
+  .howfig .far line { opacity:.35; } .howfig .torso { stroke-width:8 !important; } .howfig .arm line { stroke:var(--card); stroke-width:10; stroke-linecap:round; } .howfig .fig circle { fill:#f3ece6; }
+  .howfig .eq { fill:none; stroke:#ff8a3d; stroke-width:3; stroke-linecap:round; stroke-linejoin:round; } .howfig .eqf { fill:#ff8a3d; } .howfig .eqd { fill:#ff8a3d; }
+  .howfig .cb { fill:none; stroke:#8a8a94; stroke-width:2; stroke-linecap:round; } .howfig .gr { stroke:#3a3a42; stroke-width:2; }
+  .howfig text { fill:var(--muted); font-size:11px; font-weight:600; }
+  #howDlg h4 { margin:12px 0 4px; font-size:.8rem; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); }
+  #howDlg ul { margin:0; padding-left:20px; } #howDlg li { margin:3px 0; } #howDlg .avoid li::marker { content:'✕  '; color:#ff6b6b; }
+  .exname { color:inherit; font:inherit; letter-spacing:inherit; text-transform:inherit; }
   .linkish { border:none; background:none; color:#ff8a3d; padding:0; font-size:.76rem; }
   .shead { font-size:.68rem; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); font-weight:600; margin:14px 0 2px; }
   .base-list { display:flex; flex-direction:column; gap:8px; }
@@ -393,6 +405,13 @@
   </form>
 </dialog>
 
+<dialog id="howDlg">
+  <h3 id="howTitle"></h3>
+  <div class="howfig" id="howFig"></div>
+  <div id="howBody"></div>
+  <div class="dlg-actions"><button type="button" class="btn primary" data-close>Got it</button></div>
+</dialog>
+
 <dialog id="unwellDlg">
   <h3>Chest pain, feeling faint, or an irregular heartbeat?</h3>
   <div id="unwellBody">
@@ -479,6 +498,7 @@
 
 <script type="module">
 import { parseValue, formatValue, progress, trend, merge, GROUPS, groupOf, weekStart, recommend, suggestSession, parseDuration, pace, cardioWeeks, exerciseSeries, sinceStart, advise, outlook, summarizeSets, setsText, WEEK_PLAN, planFor, shinStatus, caffeineCheck, PROTEIN } from './logic.js';
+import { howTo, figureSVG } from './technique.js';
 
 const KEY = 'fireFitTracker', TOKEN_KEY = 'fireFitToken', GIST_KEY = 'fireFitGist';
 const GIST_DESC = 'Fire Fit Tracker sync', GIST_FILE = 'fire-fit.json';
@@ -781,7 +801,7 @@ function renderExercises() {
     const diff = prev == null ? null : latest - prev, since = latest - pts[0].value;
     const card = document.createElement('article');
     card.className = 'card';
-    card.innerHTML = `<div class="eyebrow">${esc(ex.name)}</div>
+    card.innerHTML = `<div class="eyebrow"><button type="button" class="linkish exname" data-how="${esc(ex.name)}">${esc(ex.name)} ⓘ</button></div>
       <div class="value">${esc(latest)}<small>lb</small></div>
       <div class="trend ${diff > 0 ? 'good' : diff < 0 ? 'bad' : ''}">${diff == null ? `First logged ${esc(niceDate(pts[0].date))}` : diff === 0 ? '— same as last time'
         : `${diff > 0 ? '▲' : '▼'} ${Math.abs(diff)} lb vs last time`}</div>
@@ -791,6 +811,7 @@ function renderExercises() {
         <span>${pts.length > 1 ? `<b>${since >= 0 ? '+' : ''}${since} lb</b> since ${esc(niceDate(pts[0].date))}` : ''}</span></div>
       ${pts.length > 1 ? '<div class="chart"></div>' : '<div class="empty">Log it again to start a trend line</div>'}
       ${(a => a ? `<div class="next">🎯 Next time: <b>${esc(setsText(a.next) ?? [setsReps(a.next), a.next.weight ? `@ ${a.next.weight} lb` : ''].filter(Boolean).join(' '))}</b><small>${esc(a.why)}</small></div>` : '')(advise(data.workouts, ex.name, undefined, planReps(ex.name)))}`;
+    card.querySelector('[data-how]').onclick = () => openHow(ex.name);
     el.append(card);
     if (pts.length > 1) drawChart(card.querySelector('.chart'), { name: ex.name, time: false, unit: 'lb', goal: null }, pts, 'ex' + i);
   });
@@ -1065,6 +1086,17 @@ function setItem(it, date, on) {
   save();
 }
 
+function openHow(name) {
+  const { fig, tips } = howTo(name);
+  $('howTitle').textContent = name;
+  $('howFig').innerHTML = fig ? figureSVG(fig) : '';
+  const list = (t, xs, cls = '') => xs?.length ? `<h4>${t}</h4><ul class="${cls}">${xs.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
+  $('howBody').innerHTML = list('How to do it', tips.do) + list('Avoid', tips.avoid, 'avoid')
+    + (tips.breathe ? `<h4>Breathing</h4><p style="margin:0">${esc(tips.breathe)}</p>` : '')
+    + (tips.note ? `<p class="hint">${esc(tips.note)}</p>` : '') + (fig ? '' : '<p class="hint">General tips. There\u2019s no drawing for this exercise yet.</p>');
+  $('howDlg').showModal();
+}
+
 function renderToday() {
   const st = data.settings, shin = shinNow(), p = planFor(viewDate, st, shin), isToday = viewDate === today();
   $('todayEyebrow').textContent = `Week ${p.week}${p.week > 4 ? ' (plan written for weeks 1–4)' : ''} · ${isToday ? 'Today, ' : ''}${DAY_NAMES[p.day]}`;
@@ -1084,9 +1116,10 @@ function renderToday() {
   $('todayItems').innerHTML = p.items.length ? p.items.map((it, i) => {
     const w = it.kind === 'lift' ? tryWeight(it, viewDate) : null;
     const detail = it.kind === 'cardio' ? esc(it.label ?? `${it.minutes} min`) : `${esc(it.label ?? `${it.sets} × ${it.reps}`)}${w ? ` · <em>try ${esc(w)} lb</em>` : ''}`;
-    return `<label class="titem"><input type="checkbox" data-i="${i}" ${itemDone(it, viewDate) ? 'checked' : ''}><span class="tbox" aria-hidden="true"></span>
-      <div><b>${esc(it.name)}</b><small>${detail}</small></div></label>`;
+    return `<div class="titem"><label class="tcheck"><input type="checkbox" data-i="${i}" aria-label="Done: ${esc(it.name)}" ${itemDone(it, viewDate) ? 'checked' : ''}><span class="tbox" aria-hidden="true"></span></label>
+      <button type="button" class="tinfo" data-how="${esc(it.name)}"><span><b>${esc(it.name)}</b><small>${detail}</small></span><i>How to ›</i></button></div>`;
   }).join('') : `<div class="empty">${p.skipped ? 'Rest day on a 4-day week.' : 'Rest day. Recover and sleep well.'}</div>`;
+  $('todayItems').querySelectorAll('[data-how]').forEach(b => b.onclick = () => openHow(b.dataset.how));
   $('todayItems').querySelectorAll('[data-i]').forEach(cb => cb.onchange = () => setItem(p.items[+cb.dataset.i], viewDate, cb.checked));
   $('todayLog').hidden = !p.items.some(it => it.kind === 'lift');
 }

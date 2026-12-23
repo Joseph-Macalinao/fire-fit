@@ -235,3 +235,15 @@ const ms = merge({ metrics: [], entries: [], settings: { days: 4, updated: 2 }, 
   { metrics: [], entries: [], settings: { days: 5, updated: 1 }, shin: [S('2026-12-23', 1)], daily: [{ id: 'day-x', date: '2026-12-23', protein: 150 }], deleted: [] });
 assert.equal(ms.settings.days, 4); assert.equal(ms.shin.length, 2); assert.equal(ms.daily.length, 1);
 console.log('plan / shin / caffeine tests passed');
+
+// how-to cards: every plan exercise has a drawing and cues
+{
+  const { howTo, figureSVG } = await import('./technique.js');
+  const { WEEK_PLAN, GROUPS } = await import('./logic.js');
+  const names = new Set(Object.values(WEEK_PLAN).flatMap(d => d.items ?? []).flatMap(it => [it.name, it.alt].filter(Boolean)));
+  assert.ok(names.size > 10);
+  for (const n of names) if (!/walk/i.test(n)) { const h = howTo(n); assert.ok(h.fig, n); assert.ok(h.tips.do.length >= 3, n); assert.ok(!/NaN|undefined/.test(figureSVG(h.fig)), n); }
+  for (const n of GROUPS.flatMap(g => g.exercises)) assert.ok(howTo(n).tips.do.length, n);
+  assert.match(howTo('Assisted pull-up').tips.note, /assistance/);
+  console.log('how-to tests passed');
+}
