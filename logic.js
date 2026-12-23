@@ -113,7 +113,7 @@ export function suggestSession(workouts, today, n = 4, cardio = []) {
     const usedThisWeek = new Set(rows.filter(x => x.date >= start).map(x => norm(x.name)));
     const name = g.exercises.find(e => !usedThisWeek.has(norm(e))) ?? g.exercises[0];
     const next = advise(workouts.filter(w => w.date <= today), name, g.id)?.next;
-    return { name, group: g.id, sets: next?.sets ?? 3, reps: next?.reps ?? '', weight: next?.weight ?? null };
+    return { name, group: g.id, sets: next?.sets ?? 3, reps: next?.reps ?? '', weight: next?.weight ?? null, ...(next?.setList ? { setList: next.setList } : {}) };
   });
 }
 
@@ -173,6 +173,16 @@ export function advise(workouts, name, group = groupOf(name)) {
     else if (reps >= 12) { next.weight = last.weight + inc; next.reps = '8'; why = `Got ${reps} reps, so add ${inc} lb and drop to 8`; }
     else { next.reps = String(reps + 1); why = 'Same weight, add a rep (add weight once you reach 12)'; }
   }
+  if (last.setList?.length) {
+    // logged set by set: apply the same step to every set instead of copying the top set
+    const dW = (next.weight ?? 0) - (last.weight ?? 0), repsChanged = next.reps !== last.reps;
+    next.setList = last.setList.map(st => {
+      const r = isInt(st.reps) ? +st.reps : null;
+      const reps = repsChanged && r != null ? String(dW ? (r >= 12 ? 8 : r) : r + 1) : st.reps;
+      return { reps, weight: st.weight != null && dW ? st.weight + dW : st.weight };
+    });
+    Object.assign(next, summarizeSets(next.setList));
+  }
   return { last, next, why };
 }
 
@@ -187,3 +197,16 @@ export function outlook(points, goal) {
   if (!met && days === 0) status = 'new';
   return { pct, met, status, perWeek: perDay * 7, eta: status === 'onpace' ? shift(latest.date, Math.ceil(remaining / perDay)) : null };
 }
+
+// ---------- per-set logging ----------
+// Summary of individual sets, stored alongside them so charts/advice/volume work unchanged:
+// set count, and the top set (heaviest; if no weights, most reps).
+export function summarizeSets(setList) {
+  const reps = s => parseInt(s.reps, 10) || 0;
+  const top = setList.reduce((a, b) => ((b.weight ?? -1) > (a.weight ?? -1) || ((b.weight ?? -1) === (a.weight ?? -1) && reps(b) > reps(a)) ? b : a), setList[0]);
+  return { sets: setList.length, reps: top?.reps ?? '', weight: top?.weight ?? null };
+}
+// "5×225, 5×235, 3×245" — or null for an exercise logged without per-set detail.
+export const setsText = x => x.setList?.length
+  ? x.setList.map(s => [s.reps || '?', s.weight != null ? s.weight : ''].filter(Boolean).join('×')).join(', ')
+  : null;

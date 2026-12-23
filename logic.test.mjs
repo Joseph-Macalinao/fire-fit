@@ -153,3 +153,24 @@ assert.equal(outlook([e('2026-11-01', 30)], 50).eta, null);
 const lg = merge({ metrics: [], entries: [], liftGoals: [{ id: 'lift:squat', goal: 300, updated: 2 }], deleted: [] }, { metrics: [], entries: [], liftGoals: [{ id: 'lift:squat', goal: 275, updated: 1 }, { id: 'lift:bench', goal: 225, updated: 1 }], deleted: [] });
 assert.deepEqual(lg.liftGoals.map(g => g.goal), [300, 225]);
 console.log('goal outlook tests passed');
+
+import { summarizeSets, setsText } from './logic.js';
+const sl = [{ reps: '5', weight: 225 }, { reps: '5', weight: 235 }, { reps: '3', weight: 245 }, { reps: '8', weight: 205 }];
+assert.deepEqual(summarizeSets(sl), { sets: 4, reps: '3', weight: 245 });
+assert.deepEqual(summarizeSets([{ reps: '10', weight: null }, { reps: '12', weight: null }, { reps: '9', weight: null }]), { sets: 3, reps: '12', weight: null });
+assert.deepEqual(summarizeSets([{ reps: '6', weight: 100 }, { reps: '8', weight: 100 }]), { sets: 2, reps: '8', weight: 100 }); // tie on weight -> more reps
+assert.equal(setsText({ setList: sl }), '5×225, 5×235, 3×245, 8×205');
+assert.equal(setsText({ setList: [{ reps: '10', weight: null }, { reps: '', weight: 50 }] }), '10, ?×50');
+assert.equal(setsText({ sets: 3, reps: '5' }), null);
+// charts and advice read the summary
+const wps = [W('p', '2026-12-01', [{ name: 'Back squat', group: 'legs', ...summarizeSets(sl), setList: sl }])];
+assert.equal(exerciseSeries(wps)[0].points[0].value, 245);
+assert.deepEqual(advise(wps, 'Back squat').next, { sets: 4, reps: '3', weight: 255,
+  setList: [{ reps: '5', weight: 235 }, { reps: '5', weight: 245 }, { reps: '3', weight: 255 }, { reps: '8', weight: 215 }] }); // every set steps up
+const bw = [{ reps: '10', weight: null }, { reps: '8', weight: null }];
+assert.deepEqual(advise([W('q', '2026-12-01', [{ name: 'Pull-ups', group: 'pull', ...summarizeSets(bw), setList: bw }])], 'Pull-ups').next.setList,
+  [{ reps: '11', weight: null }, { reps: '9', weight: null }]); // bodyweight: a rep on each set
+const hi = [{ reps: '12', weight: 100 }, { reps: '10', weight: 100 }];
+assert.deepEqual(advise([W('h', '2026-12-01', [{ name: 'Bench press', group: 'push', ...summarizeSets(hi), setList: hi }])], 'Bench press').next.setList,
+  [{ reps: '8', weight: 105 }, { reps: '10', weight: 105 }]); // 12+ -> heavier, back to 8
+console.log('per-set tests passed');
