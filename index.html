@@ -129,6 +129,8 @@
   legend em { font-style:normal; font-weight:400; opacity:.8; }
   .chips { display:flex; flex-wrap:wrap; gap:6px; }
   .chip { position:relative; display:flex; }
+  .swapc { padding:8px 13px; border-radius:999px; border:1px solid var(--line); background:var(--card2); color:var(--text); font:inherit; font-size:.86rem; cursor:pointer; }
+  .swapc:hover { border-color:#ff8a3d; }
   .chip input { position:absolute; opacity:0; pointer-events:none; }
   .chip span { display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:8px 13px; border-radius:999px; border:1px solid var(--line);
     background:var(--card2); font-size:.86rem; cursor:pointer; user-select:none; width:100%; transition:background .12s; }
@@ -408,6 +410,14 @@
 <dialog id="howDlg">
   <h3 id="howTitle"></h3>
   <div class="howfig" id="howFig"></div>
+  <div id="howSwap" hidden>
+    <button type="button" class="btn" id="swapOpen" style="width:100%;margin:2px 0 4px">🔄 I don't like / can't do this exercise</button>
+    <div id="swapPick" hidden>
+      <h4>Swap it for</h4>
+      <div class="chips" id="swapList"></div>
+      <div style="margin-top:10px"><label style="flex-direction:row;align-items:center;gap:8px;font-size:.86rem;color:var(--text);font-weight:500;cursor:pointer"><input type="checkbox" id="swapAlways" style="width:18px;height:18px;flex:none;margin:0"> Use this every week, not just today</label></div>
+    </div>
+  </div>
   <div id="howBody"></div>
   <div class="dlg-actions"><button type="button" class="btn primary" data-close>Got it</button></div>
 </dialog>
@@ -498,7 +508,7 @@
 
 <script type="module">
 import { parseValue, formatValue, progress, trend, merge, GROUPS, groupOf, weekStart, recommend, suggestSession, parseDuration, pace, cardioWeeks, exerciseSeries, sinceStart, advise, outlook, summarizeSets, setsText, WEEK_PLAN, planFor, shinStatus, caffeineCheck, PROTEIN } from './logic.js';
-import { howTo, figureSVG } from './technique.js';
+import { howTo, figureSVG, alternatives } from './technique.js';
 
 const KEY = 'fireFitTracker', TOKEN_KEY = 'fireFitToken', GIST_KEY = 'fireFitGist';
 const GIST_DESC = 'Fire Fit Tracker sync', GIST_FILE = 'fire-fit.json';
@@ -1062,6 +1072,29 @@ let viewDate = today();
 const same = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
 const shiftDate = (d, n) => { const x = new Date(d + 'T12:00'); x.setDate(x.getDate() + n); return x.toLocaleDateString('en-CA'); };
 
+function planDay(date) {
+  const p = planFor(date, data.settings, shinNow());
+  const day = data.daily.find(x => x.id === 'day-' + date)?.swaps ?? {}, always = data.settings.swaps ?? {};
+  p.items = p.items.map(it => {
+    const to = day[it.key] ?? always[it.key];
+    return it.kind === 'lift' && to && !same(to, it.name) ? { ...it, name: to, group: groupOf(to) ?? it.group, swappedFrom: it.name, startWeight: undefined } : it;
+  });
+  return p;
+}
+function swapItem(it, date, to, always) {
+  const d = dayRec(date), orig = it.swappedFrom ?? it.name;
+  d.swaps = { ...d.swaps, [it.key]: to };
+  if (always) {
+    const sw = { ...data.settings.swaps };
+    if (same(to, orig)) delete sw[it.key]; else sw[it.key] = to;
+    data.settings.swaps = sw; data.settings.updated = Date.now();
+  }
+  // already logged today under the old name: rename it so the checkmark carries over
+  for (const w of data.workouts.filter(w => w.date === date)) for (const x of w.exercises)
+    if (same(x.name, it.name)) { x.name = to; x.group = groupOf(to) ?? x.group; w.updated = Date.now(); }
+  touch(d);
+}
+
 function tryWeight(it, date) {
   const a = advise(data.workouts.filter(w => w.date < date), it.name, it.group, it.reps);
   return a?.next.weight ?? it.startWeight ?? null;
@@ -1086,24 +1119,34 @@ function setItem(it, date, on) {
   save();
 }
 
-function openHow(name) {
+function openHow(name, item, date) {
   const { fig, tips } = howTo(name);
+  $('howSwap').hidden = !(item?.kind === 'lift'); $('swapPick').hidden = true; $('swapOpen').hidden = false; $('swapAlways').checked = false;
+  if (item?.kind === 'lift') {
+    const opts = [...(item.swappedFrom ? [item.swappedFrom] : []), ...alternatives(item.swappedFrom ?? name, item.group).filter(n => !same(n, name) && !same(n, item.swappedFrom ?? ''))];
+    $('swapList').innerHTML = opts.map((n, i) => `<button type="button" class="swapc" data-to="${esc(n)}">${i === 0 && item.swappedFrom ? `↩ Back to ${esc(n)}` : esc(n)}</button>`).join('');
+    $('swapList').querySelectorAll('[data-to]').forEach(b => b.onclick = () => {
+      swapItem(item, date, b.dataset.to, $('swapAlways').checked);
+      openHow(b.dataset.to, planDay(date).items.find(x => x.key === item.key), date);
+    });
+  }
   $('howTitle').textContent = name;
   $('howFig').innerHTML = fig ? figureSVG(fig) : '';
   const list = (t, xs, cls = '') => xs?.length ? `<h4>${t}</h4><ul class="${cls}">${xs.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
   $('howBody').innerHTML = list('How to do it', tips.do) + list('Avoid', tips.avoid, 'avoid')
     + (tips.breathe ? `<h4>Breathing</h4><p style="margin:0">${esc(tips.breathe)}</p>` : '')
     + (tips.note ? `<p class="hint">${esc(tips.note)}</p>` : '') + (fig ? '' : '<p class="hint">General tips. There\u2019s no drawing for this exercise yet.</p>');
-  $('howDlg').showModal();
+  if (!$('howDlg').open) $('howDlg').showModal();
 }
+$('swapOpen').onclick = () => { $('swapPick').hidden = false; $('swapOpen').hidden = true; };
 
 function renderToday() {
-  const st = data.settings, shin = shinNow(), p = planFor(viewDate, st, shin), isToday = viewDate === today();
+  const st = data.settings, shin = shinNow(), p = planDay(viewDate), isToday = viewDate === today();
   $('todayEyebrow').textContent = `Week ${p.week}${p.week > 4 ? ' (plan written for weeks 1–4)' : ''} · ${isToday ? 'Today, ' : ''}${DAY_NAMES[p.day]}`;
   $('todayTitle').textContent = p.title;
   const monday = weekStart(viewDate);
   $('dayStrip').innerHTML = Array.from({ length: 7 }, (_, i) => {
-    const d = shiftDate(monday, i), dp = planFor(d, st, shin), req = dp.items.filter(it => !it.optional);
+    const d = shiftDate(monday, i), dp = planDay(d), req = dp.items.filter(it => !it.optional);
     const done = req.length > 0 && req.every(it => itemDone(it, d));
     return `<button type="button" data-day="${d}" class="${d === viewDate ? 'sel' : ''} ${done ? 'done' : ''} ${d === today() ? 'today-chip' : ''}">${DAY_NAMES[dp.day].slice(0, 3)}<b>${new Date(d + 'T12:00').getDate()}</b></button>`;
   }).join('');
@@ -1117,14 +1160,14 @@ function renderToday() {
     const w = it.kind === 'lift' ? tryWeight(it, viewDate) : null;
     const detail = it.kind === 'cardio' ? esc(it.label ?? `${it.minutes} min`) : `${esc(it.label ?? `${it.sets} × ${it.reps}`)}${w ? ` · <em>try ${esc(w)} lb</em>` : ''}`;
     return `<div class="titem"><label class="tcheck"><input type="checkbox" data-i="${i}" aria-label="Done: ${esc(it.name)}" ${itemDone(it, viewDate) ? 'checked' : ''}><span class="tbox" aria-hidden="true"></span></label>
-      <button type="button" class="tinfo" data-how="${esc(it.name)}"><span><b>${esc(it.name)}</b><small>${detail}</small></span><i>How to ›</i></button></div>`;
+      <button type="button" class="tinfo" data-how="${esc(it.name)}" data-n="${i}"><span><b>${esc(it.name)}</b><small>${detail}${it.swappedFrom ? ` · swapped for ${esc(it.swappedFrom)}` : ''}</small></span><i>${it.kind === 'lift' ? 'How to / swap ›' : 'How to ›'}</i></button></div>`;
   }).join('') : `<div class="empty">${p.skipped ? 'Rest day on a 4-day week.' : 'Rest day. Recover and sleep well.'}</div>`;
-  $('todayItems').querySelectorAll('[data-how]').forEach(b => b.onclick = () => openHow(b.dataset.how));
+  $('todayItems').querySelectorAll('[data-how]').forEach(b => b.onclick = () => openHow(b.dataset.how, p.items[+b.dataset.n], viewDate));
   $('todayItems').querySelectorAll('[data-i]').forEach(cb => cb.onchange = () => setItem(p.items[+cb.dataset.i], viewDate, cb.checked));
   $('todayLog').hidden = !p.items.some(it => it.kind === 'lift');
 }
 $('todayLog').onclick = () => {
-  const p = planFor(viewDate, data.settings, shinNow()), existing = data.workouts.find(w => w.date === viewDate);
+  const p = planDay(viewDate), existing = data.workouts.find(w => w.date === viewDate);
   const planned = p.items.filter(it => it.kind === 'lift' && !existing?.exercises.some(x => same(x.name, it.name)))
     .map(it => ({ name: it.name, group: it.group, sets: it.sets, reps: it.reps, weight: tryWeight(it, viewDate) }));
   const rows = [...(existing?.exercises ?? []), ...planned];
