@@ -243,7 +243,12 @@ console.log('plan / shin / caffeine tests passed');
   const names = new Set(Object.values(WEEK_PLAN).flatMap(d => d.items ?? []).flatMap(it => [it.name, it.alt].filter(Boolean)));
   assert.ok(names.size > 10);
   for (const n of names) if (!/walk/i.test(n)) { const h = howTo(n); assert.ok(h.fig, n); assert.ok(h.tips.do.length >= 3, n); assert.ok(!/NaN|undefined/.test(figureSVG(h.fig)), n); }
-  for (const n of GROUPS.flatMap(g => g.exercises)) assert.ok(howTo(n).tips.do.length, n);
+  for (const n of GROUPS.flatMap(g => g.exercises)) { const h = howTo(n); assert.ok(h.fig, 'no drawing: ' + n); assert.ok(h.tips.do.length >= 3, n); assert.ok(!/NaN|undefined/.test(figureSVG(h.fig)), n); }
+  const { alternatives } = await import('./technique.js');
+  const alt = alternatives('Back squat', 'legs');
+  assert.ok(!alt.includes('Back squat') && alt.length >= 10);
+  assert.ok(alt.indexOf('Box squat') < alt.indexOf('Calf raises')); // same movement listed first
+  assert.deepEqual(alternatives('Row', 'pull').slice(0, 1), ['Seated cable row']);
   assert.match(howTo('Assisted pull-up').tips.note, /assistance/);
   console.log('how-to tests passed');
 }
