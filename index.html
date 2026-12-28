@@ -33,8 +33,10 @@
   @keyframes pulse { 50% { opacity:.3; } }
 
   main { max-width:1600px; margin:0 auto; padding:12px 18px 120px; display:grid; gap:18px; align-items:start; }
-  .col { min-width:0; scroll-margin-top:10px; }
-  @media (min-width:1000px) { main { grid-template-columns:1fr 1.2fr 1fr; } #workouts { order:-1; } nav.tabs { display:none; } }
+  .col { min-width:0; }
+  @media (max-width:999.98px) { .col:not(.on) { display:none; } }
+  @media (min-width:1000px) { main { grid-template-columns:1fr 1.2fr 1fr; } .history { order:-1; min-width:0; } .history .col + .col { margin-top:28px; } nav.tabs { display:none; } }
+  .tabs a[aria-current] { background:var(--fire); border-color:transparent; color:#fff; box-shadow:0 6px 18px rgba(236,76,44,.35); }
   .hero { display:flex; align-items:center; gap:22px; padding:12px; border-radius:16px; margin-bottom:10px;
     background:linear-gradient(160deg,#211613,#17171a 60%); border:1px solid #3a241c; }
   .ring { width:112px; height:112px; flex:none; position:relative; }
@@ -290,14 +292,14 @@
   <button id="syncBtn" class="pill off"><span class="dot"></span><span id="syncText">Set up sync</span></button>
 </header>
 
-<nav class="tabs" aria-label="Jump to">
+<nav class="tabs" aria-label="Sections">
   <a href="#dash">Dashboard</a>
   <a href="#workouts">Workouts</a>
   <a href="#cardio">Cardio</a>
 </nav>
 
 <main>
-<div class="col" id="dash">
+<div class="col on" data-tab="dash">
   <section class="panel today">
     <div class="start-head">
       <div><div class="eyebrow" id="todayEyebrow"></div><h2 id="todayTitle"></h2></div>
@@ -317,6 +319,9 @@
     <table class="stats" id="stats"></table>
   </section>
 
+</div>
+
+<div class="col on" data-tab="dash">
   <section class="panel muscles">
     <div class="eyebrow">Muscle readiness · last 7 days</div>
     <div id="muscleBody"></div>
@@ -380,7 +385,8 @@
   </div>
 </div>
 
-<div class="col" id="workouts">
+<div class="history">
+<div class="col" data-tab="workouts">
   <div class="page-head">
     <div><div class="eyebrow">History</div><h2>Past workouts</h2><p id="histSub"></p></div>
     <button class="btn primary" id="histLog">+ Log a workout</button>
@@ -392,7 +398,7 @@
   <div id="history"></div>
 </div>
 
-<div class="col" id="cardio">
+<div class="col" data-tab="cardio">
   <div class="page-head">
     <div><div class="eyebrow">Conditioning</div><h2>Cardio</h2><p>Every session counts toward your weekly Conditioning target.</p></div>
     <button class="btn primary" id="cardioLog">+ Log cardio</button>
@@ -400,6 +406,7 @@
   <div class="tiles" id="cardioTiles"></div>
   <details class="panel fold"><summary><span class="eyebrow">Minutes per week</span></summary><div class="chart" id="cardioChart"></div></details>
   <div class="panel"><div class="eyebrow">Sessions</div><div id="cardioList"></div></div>
+</div>
 </div>
 </main>
 
@@ -1367,6 +1374,20 @@ function applyPlanOnce() {
   $('baseDlg').querySelector('.hint').textContent = 'Your plan is loaded. Enter your starting numbers (body weight, mile time, push-ups, pull-ups). Leave the body weight goal blank and it\u2019s set to the 12-week target: 12 lb under your start.';
 }
 
+// ---------- tabs (narrow screens; wide ones show all three columns) ----------
+const wide = matchMedia('(min-width:1000px)');
+const FAB = { dash: ['+ LOG', () => openLog()], workouts: ['+ WORKOUT', () => openWorkout([])], cardio: ['+ CARDIO', () => openCardio()] };
+const tabName = () => !wide.matches && FAB[location.hash.slice(1)] ? location.hash.slice(1) : 'dash';
+function showTab() {
+  const name = tabName();
+  document.querySelectorAll('.col').forEach(c => c.classList.toggle('on', c.dataset.tab === name));
+  document.querySelectorAll('.tabs a').forEach(a => a.hash === '#' + name ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  $('fab').textContent = FAB[name][0];
+  render(); // charts measure their width, so draw once the section is visible
+}
+addEventListener('hashchange', () => { showTab(); scrollTo(0, 0); });
+wide.addEventListener('change', showTab);
+
 // ---------- dialogs ----------
 document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
 
@@ -1382,7 +1403,7 @@ function openLog(metricId) {
   updateHint(); $('logDlg').showModal(); $('logValue').focus();
 }
 $('logMetric').onchange = updateHint;
-$('fab').onclick = () => openLog();
+$('fab').onclick = () => FAB[tabName()][1]();
 $('logForm').onsubmit = ev => {
   ev.preventDefault();
   const m = metricById($('logMetric').value), v = parseValue($('logValue').value, m?.time);
@@ -1506,7 +1527,7 @@ addEventListener('online', sync);
 let resizeTimer, lastWidth = innerWidth;
 addEventListener('resize', () => { if (innerWidth === lastWidth) return; lastWidth = innerWidth; clearTimeout(resizeTimer); resizeTimer = setTimeout(render, 150); });
 document.querySelectorAll('details.fold').forEach(d => d.ontoggle = () => { if (d.open) render(); }); // charts need a visible width
-render();
+showTab();
 // apply the plan after the first sync so a second device sees it was already applied
 sync().then(applyPlanOnce);
 </script>
