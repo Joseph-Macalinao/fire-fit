@@ -389,7 +389,7 @@ Object.assign(TIPS, {
     ['Hunching over the rails', 'Going on tiptoe'], 'Steady breathing; slow down if you can\u2019t talk.', 'Stairs stay locked until your shins are pain-free.'),
 });
 
-const GENERIC = { do: ['Move the weight with control both up and down', 'Use your full range of motion', 'Stop each set with 2\u20133 reps left in the tank'],
+const GENERIC = { do: ['Move the weight with control both up and down', 'Use your full range of motion', 'Stop each set with 1\u20132 reps left in the tank'],
   avoid: ['Swinging or using momentum', 'Going heavier than you can control'], breathe: 'Breathe out on the hard part, in on the easy part.' };
 
 // order matters: first match wins
@@ -441,4 +441,22 @@ export function figureSVG(fig) {
       + (i < n - 1 ? `<path d="M${x + W + 5} 60 h12 m-5 -5 l5 5 l-5 5" class="cb"/>` : '');
   }).join('');
   return `<svg viewBox="0 -14 ${width} 150" role="img" aria-hidden="true">${frames}</svg>`;
+}
+
+// Front and back figures in the Vitruvian pose; each muscle takes the colour class of its status.
+export function vitruvianSVG(status) {
+  const m = (id, shape) => shape.replace('/>', ` class="m-${status[id].status}"/>`);
+  const el = (cx, cy, rx, ry) => `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}"/>`;
+  const both = half => half + `<g transform="translate(200 0) scale(-1 1)">${half}</g>`;
+  const figure = (back, label, x) => {
+    const arm = `<path d="M116 52H172V63H116Z" class="skin"/>${el(180, 57.5, 7, 4)}` + m(back ? 'triceps' : 'biceps', el(141, 57.5, 12, 6.5)) + m('forearms', el(164, 57.5, 10, 5));
+    const leg = `<path d="M101 112H119L114 184H106Z" class="skin"/>${el(112, 187, 7, 3.5)}` + m(back ? 'hamstrings' : 'quads', el(110, 134, 8.5, 18)) + m('calves', el(110, 168, 6, 14));
+    const limbs = both(`<g opacity=".4"><g transform="rotate(-24 118 57)">${arm}</g><g transform="rotate(-24 108 114)">${leg}</g></g>${arm}${leg}`);
+    const torso = both(m('traps', '<path d="M100 42H104L118 51H100Z"/>') + m('shoulders', el(121, 58, 9, 8)) + (back
+      ? m('lats', '<path d="M100.7 54H115L118 68L109 94L100.7 86Z"/>') + m('lowerback', '<path d="M100.7 89L108 96L110 106H100.7Z"/>') + m('glutes', el(109, 114, 8.3, 8))
+      : m('chest', '<path d="M100.7 54H113Q119 66 113 73Q106 77 100.7 72Z"/>') + m('abs', '<path d="M100.7 77L113 77L110 96L111 110L100.7 116Z"/>')));
+    return `<g transform="translate(${x} 0)"><rect x="13" y="18" width="174" height="174" class="frame"/><circle cx="100" cy="103" r="91" class="frame"/>
+      <g class="skin"><circle cx="100" cy="29" r="11"/><path d="M95 38H105V46H95ZM82 52H118L112 92L118 118H82L88 92Z"/>${limbs}${torso}</g><text x="100" y="208" text-anchor="middle">${label}</text></g>`;
+  };
+  return `<svg viewBox="0 8 404 204" aria-hidden="true">${figure(false, 'Front', 0)}${figure(true, 'Back', 204)}</svg>`;
 }

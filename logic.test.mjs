@@ -191,11 +191,13 @@ import { planFor, planWeek, shinStatus, caffeineCheck, WEEK_PLAN } from './logic
 const st = { planStart: '2026-12-21', days: 5, sled: false };
 assert.equal(planWeek('2026-12-21', st.planStart), 1); assert.equal(planWeek('2026-12-28', st.planStart), 2); assert.equal(planWeek('2026-12-27', st.planStart), 1);
 assert.equal(planFor('2026-12-21', st).title, 'Full Body A'); // Monday
-assert.deepEqual(planFor('2026-12-21', st).items.map(i => i.name), ['Back squat', 'Bench press', 'Row', 'Farmer carry']);
+assert.deepEqual(planFor('2026-12-21', st).items.map(i => i.name), ['Back squat', 'Bench press', 'Row', 'Farmer carry', 'Bike or rower']);
+for (const d of [1, 2, 3, 5, 6]) assert.ok(WEEK_PLAN[d].items.some(i => i.kind === 'cardio'), `day ${d} has cardio`);
 assert.equal(planFor('2026-12-22', st).items[0].type, 'Bike'); // Tue easy cardio on 5-day weeks
 assert.ok(planFor('2026-12-22', { ...st, days: 4 }).skipped); // skipped on 4-day weeks
-assert.equal(planFor('2026-12-26', st).items[0].rounds, 6); // Sat week 1
-assert.equal(planFor('2027-01-09', st).items[0].rounds, 8); // week 3 -> +1 round a week
+assert.equal(planFor('2026-12-26', st).items[0].rounds, 8); // Sat week 1
+assert.equal(planFor('2027-01-09', st).items[0].rounds, 10); // week 3 -> +1 round a week
+assert.equal(planFor('2027-04-10', st).items[0].rounds, 12); // stops growing at 12
 assert.equal(planFor('2026-12-25', st).items[0].name, 'Rower intervals'); // no sled -> rower
 assert.equal(planFor('2026-12-25', { ...st, sled: true }).items[0].name, 'Sled push');
 assert.equal(planFor('2026-12-25', { ...st, sled: true }, { latest: { pain: 3 } }).items[0].name, 'Rower intervals'); // shins hurt -> rower
@@ -276,4 +278,41 @@ console.log('plan / shin / caffeine tests passed');
   assert.deepEqual(stats('2026-12-21', '2026-12-27'), { workouts: 2, sets: 8, sessions: 2, minutes: 30, miles: 2, kcal: 300 });
   assert.deepEqual(stats('2026-12-27', '2026-12-27'), { workouts: 1, sets: 4, sessions: 1, minutes: 30, miles: 2, kcal: 150 });
   console.log('stats tests passed');
+}
+
+// a missed workout day moves to the next day; rest days and logged days don't
+{
+  const { planSlot, planFor } = await import('./logic.js');
+  const st = { planStart: '2026-12-21', days: 5 }, at = (date, today, logged = [], s = st) => planSlot(date, today, s, new Set(logged));
+  assert.equal(at('2026-12-28', '2026-12-28').day, 1); assert.equal(at('2026-12-28', '2026-12-28').week, 2);
+  assert.deepEqual(at('2026-12-29', '2026-12-29'), { day: 1, week: 2, movedFrom: '2026-12-28', missed: false }); // Monday skipped
+  assert.equal(at('2026-12-28', '2026-12-29').missed, true);
+  assert.equal(at('2026-12-30', '2026-12-29').day, 2); // tomorrow assumes today gets done
+  assert.equal(at('2026-12-31', '2026-12-31').movedFrom, '2026-12-28'); // three in a row still waits on Full Body A
+  assert.equal(at('2026-12-29', '2026-12-29', ['2026-12-28']).day, 2);
+  const four = ['2026-12-28', '2026-12-29', '2026-12-30'];
+  assert.equal(at('2027-01-01', '2027-01-01', four).day, 5); // the unlogged Thursday was a rest day
+  assert.equal(at('2026-12-30', '2026-12-30', ['2026-12-28'], { ...st, days: 4 }).day, 3); // easy cardio is a rest day on 4-day weeks
+  assert.equal(at('2027-01-04', '2026-12-28').week, 3); assert.equal(at('2026-12-23', '2026-12-27').day, 3); // calendar before the start
+  assert.equal(planFor('2026-12-29', st, null, at('2026-12-29', '2026-12-29')).title, 'Full Body A');
+  console.log('shifting plan tests passed');
+}
+
+// muscle readiness
+{
+  const { muscleStatus, GROUPS, MUSCLES } = await import('./logic.js');
+  const status = (exs, today = '2026-12-28') => muscleStatus([{ date: '2026-12-28', exercises: exs }], [], today);
+  const bench = sets => [{ name: 'Bench press', group: 'push', sets }];
+  assert.ok(Object.values(muscleStatus([], [], '2026-12-28')).every(m => m.status === 'fresh'));
+  assert.equal(status(bench(3)).chest.status, 'fresh'); assert.equal(status(bench(4)).chest.status, 'ok');
+  assert.equal(status(bench(6)).chest.status, 'rest'); assert.equal(status(bench(6)).triceps.sets, 3); assert.equal(status(bench(6)).quads.sets, 0);
+  assert.equal(status(bench(6), '2026-12-30').chest.status, 'ok'); assert.equal(status(bench(6), '2027-01-01').chest.status, 'fresh'); // recovers
+  assert.equal(status(bench(14), '2026-12-30').chest.status, 'rest'); assert.equal(status(bench(14), '2027-01-04').chest.sets, 0);
+  // every exercise in the library lights something up
+  for (const g of GROUPS) for (const name of g.exercises) assert.ok(Object.values(status([{ name, group: g.id, sets: 4 }])).some(m => m.sets >= 4), name);
+  const hits = name => Object.entries(status([{ name, group: 'x', sets: 4 }])).filter(([, m]) => m.sets === 4).map(([k]) => k);
+  assert.deepEqual(hits('Rower intervals'), ['lats']); assert.deepEqual(hits('Hanging leg raise'), ['abs']); assert.deepEqual(hits('Hammer curls'), ['biceps']);
+  const { vitruvianSVG } = await import('./technique.js');
+  const svg = vitruvianSVG(muscleStatus([], [], '2026-12-28')); assert.ok(!/undefined|NaN/.test(svg)); assert.equal(Object.keys(MUSCLES).length, 13);
+  console.log('muscle tests passed');
 }

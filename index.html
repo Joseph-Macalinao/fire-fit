@@ -241,6 +241,12 @@
   .extra { display:flex; width:100%; gap:8px; text-align:left; background:var(--card2); border:1px solid var(--line); border-radius:14px; padding:10px 14px; font-size:.88rem; }
   .extra span { flex:1; min-width:0; } .extra small { color:var(--muted); white-space:nowrap; }
 
+  .muscles svg { width:100%; max-width:520px; display:block; margin:6px auto; } .muscles text { fill:var(--muted); font-size:11px; }
+  .muscles .frame { fill:none; stroke:#4a4a52; } .muscles .skin { fill:#3a3a42; }
+  .muscles .m-fresh { fill:#22b04a; } .muscles .m-ok { fill:#e8b923; } .muscles .m-rest { fill:#d93a3a; } .muscles svg [class^=m-] { stroke:var(--card); }
+  .mrow { display:flex; gap:8px; font-size:.84rem; padding:4px 0; } .mrow i { flex:none; width:12px; height:12px; border-radius:50%; margin-top:4px; } .mrow span { color:var(--muted); }
+  .mrow .m-fresh { background:#22b04a; } .mrow .m-ok { background:#e8b923; } .mrow .m-rest { background:#d93a3a; }
+
   .week { background:var(--card); border:1px solid var(--line); border-radius:18px; padding:14px 16px; margin-bottom:10px; }
   .week-head { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap; }
   .week h2 { margin:2px 0 4px; font-size:1.25rem; }
@@ -302,12 +308,18 @@
     <div class="titems" id="todayExtra" style="margin-top:8px"></div>
     <div class="today-foot" id="todayFoot"><button class="btn primary" id="todayLog"></button><button class="btn" id="todayCardio">Log cardio</button><button class="btn danger" id="unwellBtn">Feel unwell?</button></div>
     <p class="hint" id="todayKcal" style="margin-top:10px"></p>
-    <p class="hint" id="todayTip" style="margin-top:10px">Stop each set with 2–3 reps left in the tank.</p>
+    <p class="hint" id="todayTip" style="margin-top:10px">Stop each set with 1–2 reps left in the tank.</p>
   </section>
 
   <section class="panel">
     <div class="eyebrow">Stats</div>
     <table class="stats" id="stats"></table>
+  </section>
+
+  <section class="panel muscles">
+    <div class="eyebrow">Muscle readiness · last 7 days</div>
+    <div id="muscleBody"></div>
+    <div id="muscleKey"></div>
   </section>
 
   <div id="shinAlert"></div>
@@ -409,7 +421,7 @@
   <h3>Plan settings</h3>
   <form id="planForm">
     <label>Plan start (week 1 Monday) <input id="pStart" type="date" required></label>
-    <fieldset><legend>Days per week</legend><div class="chips"><label class="chip"><input type="radio" name="pDays" value="4"><span>4 days (skip Tuesday cardio)</span></label>
+    <fieldset><legend>Days per week</legend><div class="chips"><label class="chip"><input type="radio" name="pDays" value="4"><span>4 days (skip the easy cardio day)</span></label>
       <label class="chip"><input type="radio" name="pDays" value="5"><span>5 days</span></label></div></fieldset>
     <div class="checks" style="grid-template-columns:1fr"><label><input type="checkbox" id="pSled"> My gym has a sled</label></div>
     <label>Usual bedtime <input id="pBed" type="time" required></label>
@@ -521,8 +533,9 @@
 </dialog>
 
 <script type="module">
-import { parseValue, formatValue, progress, trend, merge, GROUPS, groupOf, weekStart, recommend, suggestSession, parseDuration, pace, cardioWeeks, exerciseSeries, sinceStart, advise, outlook, summarizeSets, setsText, WEEK_PLAN, planFor, shinStatus, caffeineCheck, PROTEIN, estimateKcal, periodStats } from './logic.js';
-import { howTo, figureSVG, alternatives } from './technique.js';
+import { parseValue, formatValue, progress, trend, merge, GROUPS, groupOf, weekStart, recommend, suggestSession, parseDuration, pace, cardioWeeks, exerciseSeries, sinceStart, advise, outlook, summarizeSets, setsText, WEEK_PLAN, planFor, shinStatus, caffeineCheck, PROTEIN, estimateKcal, periodStats, planSlot, muscleStatus, MUSCLES } from './logic.js?v=2';
+import { howTo, figureSVG, alternatives, vitruvianSVG } from './technique.js?v=2';
+// Raise both v= numbers when those files change, or browsers may pair this page with an old cached copy and break.
 
 const KEY = 'fireFitTracker', TOKEN_KEY = 'fireFitToken', GIST_KEY = 'fireFitGist';
 const GIST_DESC = 'Fire Fit Tracker sync', GIST_FILE = 'fire-fit.json';
@@ -582,6 +595,7 @@ function render() {
 
   renderToday();
   renderStats();
+  renderMuscles();
   renderShin();
   renderDaily();
   renderHero();
@@ -1078,12 +1092,14 @@ const PLAN_REPS = new Map(Object.values(WEEK_PLAN).flatMap(d => d.items).filter(
 const planReps = name => PLAN_REPS.get(String(name).trim().toLowerCase()) ?? null;
 const shinNow = () => shinStatus(data.shin, today());
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const dayName = d => DAY_NAMES[new Date(d + 'T12:00').getDay()]; // the calendar day; p.day is the plan's day, which can shift
 let viewDate = today();
 const same = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
 const shiftDate = (d, n) => { const x = new Date(d + 'T12:00'); x.setDate(x.getDate() + n); return x.toLocaleDateString('en-CA'); };
 
 function planDay(date) {
-  const p = planFor(date, data.settings, shinNow());
+  const slot = planSlot(date, today(), data.settings, new Set([...data.workouts, ...data.cardio].map(x => x.date)));
+  const p = { ...planFor(date, data.settings, shinNow(), slot), movedFrom: slot.movedFrom, missed: slot.missed };
   const day = data.daily.find(x => x.id === 'day-' + date)?.swaps ?? {}, always = data.settings.swaps ?? {};
   p.items = p.items.map(it => {
     const to = day[it.key] ?? always[it.key];
@@ -1161,6 +1177,16 @@ function offPlan(date, p) {
   ];
 }
 
+const READINESS = [['fresh', 'Ready to train', 'little or no work lately'], ['ok', 'Worked, can do more', 'good work so far'], ['rest', 'Let it recover', 'plenty done, train other areas']];
+function renderMuscles() {
+  const st = muscleStatus(data.workouts, data.cardio, today());
+  $('muscleBody').innerHTML = vitruvianSVG(st);
+  $('muscleKey').innerHTML = READINESS.map(([k, title, why]) => {
+    const names = Object.keys(MUSCLES).filter(m => st[m].status === k).map(m => MUSCLES[m]);
+    return `<div class="mrow"><i class="m-${k}"></i><div><b>${title}</b> <span>(${why})</span><br>${names.join(', ') || 'None right now'}</div></div>`;
+  }).join('');
+}
+
 function renderStats() {
   const mon = weekStart(viewDate), stats = (from, to) => periodStats(data.workouts, data.cardio, from, to, workoutKcal, cardioKcal);
   const cols = [[viewDate === today() ? 'Today' : longDate(viewDate), stats(viewDate, viewDate)],
@@ -1173,20 +1199,22 @@ function renderStats() {
 
 function renderToday() {
   const st = data.settings, shin = shinNow(), p = planDay(viewDate), isToday = viewDate === today(), extras = offPlan(viewDate, p);
-  $('todayEyebrow').textContent = `Week ${p.week}${p.week > 4 ? ' (plan written for weeks 1–4)' : ''} · ${isToday ? 'Today, ' : ''}${DAY_NAMES[p.day]}`;
+  $('todayEyebrow').textContent = `Week ${p.week}${p.week > 4 ? ' (plan written for weeks 1–4)' : ''} · ${isToday ? 'Today, ' : ''}${dayName(viewDate)}`;
   $('todayTitle').textContent = p.title;
   const monday = weekStart(viewDate);
   $('dayStrip').innerHTML = Array.from({ length: 7 }, (_, i) => {
     const d = shiftDate(monday, i), dp = planDay(d), req = dp.items.filter(it => !it.optional);
     const done = (req.length > 0 && req.every(it => itemDone(it, d))) || offPlan(d, dp).length > 0;
-    return `<button type="button" data-day="${d}" class="${d === viewDate ? 'sel' : ''} ${done ? 'done' : ''} ${d === today() ? 'today-chip' : ''}">${DAY_NAMES[dp.day].slice(0, 3)}<b>${new Date(d + 'T12:00').getDate()}</b></button>`;
+    return `<button type="button" data-day="${d}" class="${d === viewDate ? 'sel' : ''} ${done ? 'done' : ''} ${d === today() ? 'today-chip' : ''}">${dayName(d).slice(0, 3)}<b>${new Date(d + 'T12:00').getDate()}</b></button>`;
   }).join('');
   $('dayStrip').querySelectorAll('[data-day]').forEach(b => b.onclick = () => { viewDate = b.dataset.day; render(); });
 
   const alerts = [];
-  if (p.hard && Object.values(st.health || {}).some(Boolean)) alerts.push(['warn', 'Get a physical before hard cardio', 'You flagged a health risk in Plan settings. Check with a doctor before doing the hard intervals.']);
+  if (p.items.some(it => it.hard) && Object.values(st.health || {}).some(Boolean)) alerts.push(['warn', 'Get a physical before hard cardio', 'You flagged a health risk in Plan settings. Check with a doctor before doing the hard intervals.']);
   $('todayAlerts').innerHTML = alerts.map(([cls, t, b]) => `<div class="alert ${cls}"><b>${esc(t)}</b>${esc(b)}</div>`).join('')
-    + (p.circuit ? '<p class="hint" style="margin:0 0 8px">3–4 rounds at an easy pace, 2 min rest between rounds. Check each one off when you finish your rounds.</p>' : '');
+    + (p.missed ? '<p class="hint" style="margin:0 0 8px">Nothing logged, so this workout moved to the next day.</p>'
+      : p.movedFrom ? `<p class="hint" style="margin:0 0 8px">Moved from ${esc(longDate(p.movedFrom))}. The rest of the plan shifted with it.</p>` : '')
+    + (p.circuit ? '<p class="hint" style="margin:0 0 8px">4 rounds at a hard but controlled pace, 90 sec rest between rounds. Check each one off when you finish your rounds.</p>' : '');
   $('todayItems').innerHTML = p.items.length ? p.items.map((it, i) => {
     const w = it.kind === 'lift' ? tryWeight(it, viewDate) : null;
     const detail = it.kind === 'cardio' ? esc(it.label ?? `${it.minutes} min`) : `${esc(it.label ?? `${it.sets} × ${it.reps}`)}${w ? ` · <em>try ${esc(w)} lb</em>` : ''}`;

@@ -156,6 +156,43 @@ export function periodStats(workouts, cardio, from, to, workoutKcal, cardioKcal)
     minutes: sum(cs, c => (c.seconds || 0) / 60), miles: sum(cs, c => c.distance || 0), kcal: sum(ws, workoutKcal) + sum(cs, cardioKcal) };
 }
 
+// ---------- muscle readiness ----------
+export const MUSCLES = { chest: 'Chest', shoulders: 'Shoulders', biceps: 'Biceps', triceps: 'Triceps', forearms: 'Forearms', abs: 'Core', traps: 'Traps', lats: 'Back',
+  lowerback: 'Lower back', glutes: 'Glutes', quads: 'Quads', hamstrings: 'Hamstrings', calves: 'Calves' };
+// [name pattern, muscles worked fully, muscles that help (count half)]. First match wins.
+const WORKS = [
+  [/leg raise|knee raise|plank|pallof|ab wheel|dead bug|hollow|twist|crunch|bird dog|sit-?up/i, 'abs', ''],
+  [/calf/i, 'calves', ''], [/leg extension|wall sit/i, 'quads', ''], [/hamstring curl|leg curl/i, 'hamstrings', ''], [/back extension|good morning/i, 'lowerback hamstrings', 'glutes'],
+  [/hip thrust|glute bridge/i, 'glutes', 'hamstrings'], [/wrist|pinch|dead hang/i, 'forearms', ''],
+  [/tricep|skull/i, 'triceps', ''], [/bicep|hammer curl|\bcurls?\b/i, 'biceps', 'forearms'], [/face pull|rear delt/i, 'shoulders traps', ''], [/lateral raise/i, 'shoulders', ''],
+  [/turkish|overhead carry/i, 'shoulders abs', 'forearms'], [/overhead|shoulder|push press|landmine/i, 'shoulders', 'triceps'],
+  [/burpee/i, 'chest quads', 'shoulders triceps'], [/battle rope|sledgehammer/i, 'shoulders abs', 'forearms lats'],
+  [/row|pull-?up|chin-?up|pulldown|rope climb/i, 'lats', 'biceps traps'], [/leg press/i, 'quads', 'glutes'],
+  [/sled|stair|run|jog|jump rope|bike|cycl|elliptical|walk$|ruck|hike/i, 'quads', 'calves glutes'], [/swim/i, 'lats shoulders', 'triceps'],
+];
+const GROUP_WORKS = { legs: ['quads glutes', 'hamstrings'], hinge: ['hamstrings glutes', 'lowerback traps'], push: ['chest', 'triceps shoulders'], pull: ['lats', 'biceps traps'],
+  core: ['abs', ''], carry: ['forearms traps', 'abs'] };
+const worked = (name, group) => WORKS.find(([re]) => re.test(name))?.slice(1) ?? GROUP_WORKS[group] ?? ['', ''];
+// Hard sets per muscle over the last 7 days, and whether it should be trained:
+// fresh = little lately (under 4 sets, or none in 4 days), rest = 14+ sets this week or 6+ since yesterday, else ok.
+export function muscleStatus(workouts, cardio, today) {
+  const out = Object.fromEntries(Object.keys(MUSCLES).map(m => [m, { sets: 0, recent: 0, last: null }]));
+  const add = (date, [main, help], sets) => {
+    if (date > today || date <= shift(today, -7)) return;
+    for (const [list, share] of [[main, 1], [help, 0.5]]) for (const m of list.split(' ').filter(Boolean)) {
+      const o = out[m];
+      o.sets += sets * share;
+      if (date >= shift(today, -1)) o.recent += sets * share;
+      if (!o.last || date > o.last) o.last = date;
+    }
+  };
+  for (const w of workouts) for (const x of w.exercises) add(w.date, worked(x.name, x.group), x.sets || 1);
+  // shortcut: 15 min of cardio counts as one set; use effort or heart rate if that ever feels off
+  for (const c of cardio) add(c.date, worked(c.type), (c.seconds || 0) / 900);
+  for (const o of Object.values(out)) o.status = o.sets < 4 || o.last <= shift(today, -4) ? 'fresh' : o.sets >= 14 || o.recent >= 6 ? 'rest' : 'ok';
+  return out;
+}
+
 // Heaviest weight per day for every exercise that has a weight logged, newest-trained exercise first.
 export function exerciseSeries(workouts) {
   const byName = new Map();
@@ -239,27 +276,46 @@ export const setsText = x => x.setList?.length
 const L = (key, name, group, sets, reps, extra = {}) => ({ key, kind: 'lift', name, group, sets, reps, ...extra });
 const C = (key, name, type, style, minutes, extra = {}) => ({ key, kind: 'cardio', name, type, style, minutes, ...extra });
 export const WEEK_PLAN = {
-  1: { title: 'Full Body A', items: [L('squat', 'Back squat', 'legs', 3, '8'), L('bench', 'Bench press', 'push', 3, '8', { startWeight: 185 }),
-    L('row', 'Row', 'pull', 3, '10'), L('farmerA', 'Farmer carry', 'carry', 4, 'trip', { label: '4 trips' })] },
-  2: { title: 'Easy cardio', fiveDayOnly: true, items: [C('easy', 'Bike or rower', 'Bike', 'Easy', 35, { label: '30–40 min, able to talk in full sentences' })] },
-  3: { title: 'Full Body B', items: [L('rdl', 'Romanian deadlift', 'hinge', 3, '8'), L('ohp', 'Overhead press', 'push', 3, '8'),
+  1: { title: 'Full Body A', items: [L('squat', 'Back squat', 'legs', 4, '8'), L('bench', 'Bench press', 'push', 4, '8', { startWeight: 185 }),
+    L('row', 'Row', 'pull', 4, '10'), L('farmerA', 'Farmer carry', 'carry', 4, 'trip', { label: '4 trips' }),
+    C('finA', 'Bike or rower', 'Bike', 'Steady', 15, { label: 'After lifting: 15 min steady, breathing hard but in control' })] },
+  2: { title: 'Easy cardio', fiveDayOnly: true, items: [C('easy', 'Bike or rower', 'Bike', 'Easy', 40, { label: '40 min, able to talk in full sentences' })] },
+  3: { title: 'Full Body B', items: [L('rdl', 'Romanian deadlift', 'hinge', 4, '8'), L('ohp', 'Overhead press', 'push', 4, '8'),
     L('apu', 'Assisted pull-up', 'pull', 4, '6'), L('hang', 'Dead hang', 'carry', 3, 'max hold', { label: '3 sets, hold as long as you can' }),
-    L('plank', 'Plank', 'core', 3, '40 sec')] },
+    L('plank', 'Plank', 'core', 3, '60 sec'),
+    C('finB', 'Bike or rower intervals', 'Bike', 'Intervals', 12, { hard: true, label: 'After lifting: 1 min hard, 1 min easy × 6 rounds' })] },
   4: { title: 'Rest or walk', rest: true, items: [C('walk', 'Walk (optional)', 'Walk', 'Easy', 30, { optional: true })] },
-  5: { title: 'Firefighter circuit', circuit: true, items: [L('sled', 'Sled push', 'cardio', 3, '1 length', { label: 'Push or drag', alt: 'Rower intervals' }),
-    L('farmerF', 'Farmer carry', 'carry', 3, '1 trip'), L('facepull', 'Face pulls', 'pull', 3, '12'),
-    L('kbdl', 'Kettlebell deadlift', 'hinge', 3, '10'), L('pushup', 'Push-ups', 'push', 3, '10')] },
-  6: { title: 'Hard cardio', hard: true, items: [C('hard', 'Bike or rower intervals', 'Bike', 'Intervals', 18)] },
+  5: { title: 'Firefighter circuit', circuit: true, items: [L('sled', 'Sled push', 'cardio', 4, '1 length', { label: 'Push or drag', alt: 'Rower intervals' }),
+    L('farmerF', 'Farmer carry', 'carry', 4, '1 trip'), L('facepull', 'Face pulls', 'pull', 4, '12'),
+    L('kbdl', 'Kettlebell deadlift', 'hinge', 4, '12'), L('pushup', 'Push-ups', 'push', 4, '15'),
+    C('finF', 'Bike or rower', 'Bike', 'Steady', 10, { label: 'After the circuit: 10 min steady' })] },
+  6: { title: 'Hard cardio', hard: true, items: [C('hard', 'Bike or rower intervals', 'Bike', 'Intervals', 24, { hard: true })] },
   0: { title: 'Rest', rest: true, items: [] },
 };
 export const planWeek = (dateStr, planStart) => Math.max(1, Math.floor((Date.parse(dateStr) - Date.parse(planStart)) / (7 * 864e5)) + 1);
 
+const weekday = dateStr => new Date(dateStr + 'T12:00').getDay();
+// Which plan day a date gets. A workout day with nothing logged is repeated the next day, pushing the rest back.
+// Rest days always pass, today and later are assumed to get done, and dates before SHIFT_FROM keep the calendar plan.
+const SHIFT_FROM = '2026-12-28';
+export function planSlot(date, today, settings, logged) {
+  const start = settings.planStart > SHIFT_FROM ? settings.planStart : SHIFT_FROM;
+  if (date < start) return { day: weekday(date), week: planWeek(date, settings.planStart), movedFrom: null, missed: false };
+  const dayAt = n => (n + 1) % 7; // the plan's week starts on Monday
+  const missedOn = (d, n) => d < today && !logged.has(d) && !WEEK_PLAN[dayAt(n)].rest && !(WEEK_PLAN[dayAt(n)].fiveDayOnly && settings.days === 4);
+  let n = 0, movedFrom = null;
+  for (let d = start; d < date; d = shift(d, 1)) {
+    if (missedOn(d, n)) movedFrom ??= d; else { n++; movedFrom = null; }
+  }
+  return { day: dayAt(n), week: planWeek(start, settings.planStart) + Math.floor(n / 7), movedFrom, missed: missedOn(date, n) };
+}
+
 // The plan for a date, adjusted for 4/5-day weeks, the week number and what the shins allow.
-export function planFor(dateStr, settings, shin) {
-  const day = new Date(dateStr + 'T12:00').getDay(), base = WEEK_PLAN[day], week = planWeek(dateStr, settings.planStart);
+export function planFor(dateStr, settings, shin, { day, week } = { day: weekday(dateStr), week: planWeek(dateStr, settings.planStart) }) {
+  const base = WEEK_PLAN[day];
   const p = { day, week, ...base, items: base.items.map(i => ({ ...i })) };
   if (base.fiveDayOnly && settings.days === 4) return { ...p, title: 'Rest (4-day week)', rest: true, skipped: true, items: [] };
-  if (base.hard) { const rounds = 6 + week - 1; Object.assign(p.items[0], { rounds, minutes: rounds * 3, label: `1 min hard, 2 min easy × ${rounds} rounds` }); }
+  if (base.hard) { const rounds = Math.min(12, 8 + week - 1); Object.assign(p.items[0], { rounds, minutes: rounds * 3, label: `1 min hard, 2 min easy × ${rounds} rounds` }); }
   // twice-a-week run intervals in place of easy cardio once running unlocks (Tue + Thu)
   if (shin?.runUnlocked && (day === 2 || day === 4) && !(day === 2 && settings.days === 4))
     p.items = [C(day === 2 ? 'run2' : 'run4', 'Jog / walk intervals', 'Run', 'Intervals', 24, { label: '1 min jog, 2 min walk × 8 rounds' })];
