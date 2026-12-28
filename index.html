@@ -1201,9 +1201,8 @@ function renderToday() {
   const st = data.settings, shin = shinNow(), p = planDay(viewDate), isToday = viewDate === today(), extras = offPlan(viewDate, p);
   $('todayEyebrow').textContent = `Week ${p.week}${p.week > 4 ? ' (plan written for weeks 1–4)' : ''} · ${isToday ? 'Today, ' : ''}${dayName(viewDate)}`;
   $('todayTitle').textContent = p.title;
-  const monday = weekStart(viewDate);
   $('dayStrip').innerHTML = Array.from({ length: 7 }, (_, i) => {
-    const d = shiftDate(monday, i), dp = planDay(d), req = dp.items.filter(it => !it.optional);
+    const d = shiftDate(today(), i - 3), dp = planDay(d), req = dp.items.filter(it => !it.optional);
     const done = (req.length > 0 && req.every(it => itemDone(it, d))) || offPlan(d, dp).length > 0;
     return `<button type="button" data-day="${d}" class="${d === viewDate ? 'sel' : ''} ${done ? 'done' : ''} ${d === today() ? 'today-chip' : ''}">${dayName(d).slice(0, 3)}<b>${new Date(d + 'T12:00').getDate()}</b></button>`;
   }).join('');
