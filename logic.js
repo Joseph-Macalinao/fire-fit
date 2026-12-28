@@ -148,6 +148,14 @@ const cardioKcal = (c, lb) => netKcal(METS.find(([re]) => re.test(c.type))?.[1] 
 export const estimateKcal = ({ exercises = [], cardio = [] }, lb) =>
   roundDown(liftKcal(exercises, lb) + cardio.reduce((sum, c) => sum + cardioKcal(c, lb), 0));
 
+// Totals for everything logged from one date through another, on the plan or not.
+export function periodStats(workouts, cardio, from, to, workoutKcal, cardioKcal) {
+  const inRange = x => x.date >= from && x.date <= to, sum = (xs, f) => xs.reduce((n, x) => n + f(x), 0);
+  const ws = workouts.filter(inRange), cs = cardio.filter(inRange);
+  return { workouts: ws.length, sets: sum(ws, w => sum(w.exercises, x => x.sets || 1)), sessions: cs.length,
+    minutes: sum(cs, c => (c.seconds || 0) / 60), miles: sum(cs, c => c.distance || 0), kcal: sum(ws, workoutKcal) + sum(cs, cardioKcal) };
+}
+
 // Heaviest weight per day for every exercise that has a weight logged, newest-trained exercise first.
 export function exerciseSeries(workouts) {
   const byName = new Map();

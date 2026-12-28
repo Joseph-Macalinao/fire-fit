@@ -33,7 +33,7 @@
   @keyframes pulse { 50% { opacity:.3; } }
 
   main { max-width:960px; margin:0 auto; padding:12px 18px 120px; }
-  .hero { display:flex; align-items:center; gap:22px; padding:22px; border-radius:20px; margin-bottom:18px;
+  .hero { display:flex; align-items:center; gap:22px; padding:12px; border-radius:16px; margin-bottom:10px;
     background:linear-gradient(160deg,#211613,#17171a 60%); border:1px solid #3a241c; }
   .ring { width:112px; height:112px; flex:none; position:relative; }
   .ring svg { transform:rotate(-90deg); }
@@ -99,26 +99,19 @@
   .page-head { display:flex; justify-content:space-between; align-items:flex-end; gap:12px; flex-wrap:wrap; margin:6px 0 16px; }
   .page-head h2 { margin:2px 0 0; font-size:1.5rem; }
   .page-head p { margin:2px 0 0; color:var(--muted); font-size:.88rem; }
-  .wk-head { display:flex; justify-content:space-between; align-items:baseline; margin:22px 2px 10px; }
+  .wk-head { display:flex; justify-content:space-between; align-items:baseline; margin:14px 2px 6px; }
   .wk-head span:last-child { color:var(--muted); font-size:.82rem; }
-  .wo { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:14px 16px; margin-bottom:10px; }
-  .wo-top { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px; }
-  .wo-top b { font-size:1rem; } .wo-top .muted { color:var(--muted); font-size:.8rem; margin-left:6px; font-weight:500; }
   .wo-btns { display:flex; gap:4px; }
   .mini { border:1px solid var(--line); background:var(--card2); border-radius:9px; padding:5px 10px; font-size:.78rem; }
   .mini.danger { color:var(--bad); }
   .wo td:first-child { width:50%; } .wo td { color:var(--text); } .wo td + td { color:var(--muted); }
   .grp-dot { display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--series); margin-right:8px; vertical-align:middle; opacity:.8; }
-  .tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:10px; margin-bottom:14px; }
-  .tile { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:14px 16px; }
-  .tile .big { font-size:1.7rem; font-weight:800; letter-spacing:-.02em; margin-top:2px; }
-  .tile .big small { font-size:.85rem; color:var(--muted); font-weight:600; margin-left:3px; }
+  .tiles { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin-bottom:10px; }
+  .tile { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:8px 10px; }
+  .tile .eyebrow { letter-spacing:.04em; font-size:.65rem; }
+  .tile .big { font-size:1.15rem; font-weight:800; letter-spacing:-.02em; margin-top:2px; }
+  .tile .big small { font-size:.7rem; color:var(--muted); font-weight:600; margin-left:3px; }
   .panel { background:var(--card); border:1px solid var(--line); border-radius:18px; padding:16px; margin-bottom:14px; }
-  .crow { display:flex; gap:12px; align-items:flex-start; padding:12px 0; border-top:1px solid var(--line); }
-  .crow:first-child { border-top:none; }
-  .c-ico { width:38px; height:38px; flex:none; border-radius:11px; background:var(--card2); display:grid; place-items:center; font-size:1.1rem; }
-  .c-body { flex:1; min-width:0; }
-  .c-body b { font-size:.95rem; } .c-body .when { color:var(--muted); font-size:.8rem; }
   .c-stats { font-size:.86rem; margin-top:2px; } .c-stats span { white-space:nowrap; }
   .c-notes { font-size:.82rem; color:var(--muted); margin-top:3px; font-style:italic; overflow-wrap:anywhere; }
   textarea { font:inherit; color:inherit; background:var(--card2); border:1px solid var(--line); border-radius:10px; padding:11px 12px; resize:vertical; min-height:60px; }
@@ -232,7 +225,23 @@
   .base-row small { display:block; color:var(--muted); font-size:.75rem; }
   .sec + .grid { margin-bottom:8px; }
 
-  .week { background:var(--card); border:1px solid var(--line); border-radius:20px; padding:20px; margin-bottom:18px; }
+  .fold { margin:0 0 10px; }
+  .fold > summary, .line > summary { display:flex; align-items:center; gap:8px; list-style:none; color:var(--text); font-size:.9rem; padding:0; min-height:28px; }
+  .fold > summary::-webkit-details-marker, .line > summary::-webkit-details-marker { display:none; }
+  .fold > summary::after, .line > summary::after { content:'▾'; color:var(--muted); } .fold[open] > summary::after, .line[open] > summary::after { content:'▴'; }
+  .fold > summary > b, .line > summary > span:last-child { margin-left:auto; text-align:right; }
+  .fold[open] > summary { margin-bottom:10px; }
+  .panel.fold { padding:12px 16px; }
+  .line { margin:0; border-top:1px solid var(--line); } .line > summary { padding:9px 0; } .line:first-child { border-top:none; }
+  .line > summary > span:last-child { color:var(--muted); font-size:.82rem; }
+  .line > summary .good { color:var(--good); } .line > summary .bad { color:var(--bad); }
+  .line .wo-btns { margin:8px 0 12px; }
+  .stats td, .stats th { padding:6px 4px; text-align:right; } .stats th { font-size:.75rem; color:var(--muted); font-weight:600; }
+  .stats tr > :first-child { text-align:left; color:var(--muted); font-weight:500; } .stats td { font-weight:700; }
+  .extra { display:flex; width:100%; gap:8px; text-align:left; background:var(--card2); border:1px solid var(--line); border-radius:14px; padding:10px 14px; font-size:.88rem; }
+  .extra span { flex:1; min-width:0; } .extra small { color:var(--muted); white-space:nowrap; }
+
+  .week { background:var(--card); border:1px solid var(--line); border-radius:18px; padding:14px 16px; margin-bottom:10px; }
   .week-head { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap; }
   .week h2 { margin:2px 0 4px; font-size:1.25rem; }
   .week-head p { margin:0; color:var(--muted); font-size:.88rem; }
@@ -290,23 +299,28 @@
     <div class="daystrip" id="dayStrip"></div>
     <div id="todayAlerts"></div>
     <div class="titems" id="todayItems"></div>
-    <div class="today-foot" id="todayFoot"><button class="btn primary" id="todayLog">Log weights &amp; reps</button><button class="btn danger" id="unwellBtn">Feel unwell?</button></div>
+    <div class="titems" id="todayExtra" style="margin-top:8px"></div>
+    <div class="today-foot" id="todayFoot"><button class="btn primary" id="todayLog"></button><button class="btn" id="todayCardio">Log cardio</button><button class="btn danger" id="unwellBtn">Feel unwell?</button></div>
     <p class="hint" id="todayKcal" style="margin-top:10px"></p>
     <p class="hint" id="todayTip" style="margin-top:10px">Stop each set with 2–3 reps left in the tank.</p>
   </section>
 
   <section class="panel">
-    <div class="eyebrow">Shins today</div>
-    <h2 style="margin:2px 0 0;font-size:1.15rem" id="shinTitle">How do your shins feel?</h2>
+    <div class="eyebrow">Stats</div>
+    <table class="stats" id="stats"></table>
+  </section>
+
+  <div id="shinAlert"></div>
+  <details class="panel fold">
+    <summary><span class="eyebrow">Shins</span><b id="shinTitle"></b></summary>
     <div class="scale" id="shinScale"></div>
     <div class="scale-ends"><span>0 = no pain</span><span>10 = worst</span></div>
     <details style="margin-top:8px"><summary>Any of these? (tap if yes)</summary><div class="checks" id="shinChecks"></div></details>
     <div class="locks" id="shinLocks"></div>
-    <div id="shinAlert"></div>
-  </section>
+  </details>
 
-  <section class="panel">
-    <div class="eyebrow" style="margin-bottom:10px">Today's log</div>
+  <details class="panel fold">
+    <summary><span class="eyebrow">Weight, protein &amp; caffeine</span></summary>
     <div class="dgrid">
       <div class="dcell"><div class="eyebrow">Body weight</div><input id="dWeight" type="number" step="any" inputmode="decimal" placeholder="lb"><div class="meta" id="dWeightMeta"></div></div>
       <div class="dcell"><div class="eyebrow">Protein</div><input id="dProtein" type="number" step="1" inputmode="numeric" placeholder="grams"><div class="bar" style="margin-top:8px"><div id="dProteinBar"></div></div><div class="meta" id="dProteinMeta"></div></div>
@@ -317,36 +331,34 @@
         <div class="meta" id="dCafMeta"></div></div>
       <div class="dcell"><div class="eyebrow">Stairmaster</div><input id="dStairs" type="number" step="any" inputmode="decimal" placeholder="minutes"><div class="meta" id="dStairsMeta"></div></div>
     </div>
-  </section>
-
-  <section class="hero">
-    <div class="ring" id="ring"></div>
-    <div>
-      <div class="eyebrow">Overall readiness</div>
-      <h2 id="heroTitle">Let's get to work</h2>
-      <p id="heroSub"></p>
-    </div>
-  </section>
-
-  <section class="panel" id="startPanel">
-    <div class="start-head">
-      <div><div class="eyebrow">Since you started</div><h2 id="startTitle"></h2><p id="startSub"></p></div>
-      <button class="btn" id="startBtn">Stats &amp; goals</button>
-    </div>
-    <div id="startBody"></div>
-  </section>
+  </details>
 
   <section class="week">
     <div class="week-head">
-      <div><div class="eyebrow">This week · full body</div><h2 id="weekTitle"></h2><p id="weekSub"></p></div>
-      <div class="week-btns"><button class="btn primary" id="startSuggested">Start suggested workout</button><button class="btn" id="startBlank">Log a workout</button><button class="btn" id="weekCardio">Log cardio</button></div>
+      <div><div class="eyebrow">This week</div><h2 id="weekTitle"></h2><p id="weekSub"></p></div>
+      <button class="btn" id="startSuggested">Start suggested workout</button>
     </div>
-    <div class="groups" id="groups"></div>
-    <div class="sessions" id="sessions"></div>
+    <details><summary>Weekly targets by area</summary><div class="groups" id="groups"></div></details>
+    <details><summary id="sessionsTitle"></summary><div class="sessions" id="sessions"></div></details>
   </section>
 
-  <div class="eyebrow" style="margin:0 2px 10px">Test benchmarks</div>
-  <div id="cards" class="grid"></div>
+  <details class="panel fold" id="startPanel">
+    <summary><span class="eyebrow">Goals</span><b id="goalsShort"></b></summary>
+    <div class="hero">
+      <div class="ring" id="ring"></div>
+      <div><div class="eyebrow">Overall readiness</div><h2 id="heroTitle"></h2><p id="heroSub"></p></div>
+    </div>
+    <div class="start-head">
+      <div><h2 id="startTitle"></h2><p id="startSub"></p></div>
+      <button class="btn" id="startBtn">Stats &amp; goals</button>
+    </div>
+    <div id="startBody"></div>
+  </details>
+
+  <details class="panel fold">
+    <summary><span class="eyebrow">Test benchmarks</span></summary>
+    <div id="cards" class="grid"></div>
+  </details>
 
   <div class="toolbar">
     <button class="btn" id="addMetricBtn">+ Add metric</button>
@@ -360,9 +372,10 @@
     <div><div class="eyebrow">History</div><h2>Past workouts</h2><p id="histSub"></p></div>
     <button class="btn primary" id="histLog">+ Log a workout</button>
   </div>
-  <div class="eyebrow sec">Exercise progress · heaviest weight each session</div>
-  <div class="grid" id="exProgress"></div>
-  <div class="eyebrow sec" style="margin-top:22px">Past workouts</div>
+  <details class="panel fold">
+    <summary><span class="eyebrow">Exercise progress</span></summary>
+    <div id="exProgress"></div>
+  </details>
   <div id="history"></div>
 </div>
 
@@ -372,7 +385,7 @@
     <button class="btn primary" id="cardioLog">+ Log cardio</button>
   </div>
   <div class="tiles" id="cardioTiles"></div>
-  <div class="panel"><div class="eyebrow">Minutes per week</div><div class="chart" id="cardioChart"></div></div>
+  <details class="panel fold"><summary><span class="eyebrow">Minutes per week</span></summary><div class="chart" id="cardioChart"></div></details>
   <div class="panel"><div class="eyebrow">Sessions</div><div id="cardioList"></div></div>
 </div>
 </main>
@@ -508,7 +521,7 @@
 </dialog>
 
 <script type="module">
-import { parseValue, formatValue, progress, trend, merge, GROUPS, groupOf, weekStart, recommend, suggestSession, parseDuration, pace, cardioWeeks, exerciseSeries, sinceStart, advise, outlook, summarizeSets, setsText, WEEK_PLAN, planFor, shinStatus, caffeineCheck, PROTEIN, estimateKcal } from './logic.js';
+import { parseValue, formatValue, progress, trend, merge, GROUPS, groupOf, weekStart, recommend, suggestSession, parseDuration, pace, cardioWeeks, exerciseSeries, sinceStart, advise, outlook, summarizeSets, setsText, WEEK_PLAN, planFor, shinStatus, caffeineCheck, PROTEIN, estimateKcal, periodStats } from './logic.js';
 import { howTo, figureSVG, alternatives } from './technique.js';
 
 const KEY = 'fireFitTracker', TOKEN_KEY = 'fireFitToken', GIST_KEY = 'fireFitGist';
@@ -568,6 +581,7 @@ function render() {
   if (metricById(keep)) sel.value = keep;
 
   renderToday();
+  renderStats();
   renderShin();
   renderDaily();
   renderHero();
@@ -593,11 +607,10 @@ function render() {
         <div class="actions"><button class="icon" data-act="edit" aria-label="Edit ${esc(m.name)}">⋯</button>
           <button class="icon add" data-act="log" aria-label="Log ${esc(m.name)}">+</button></div>
       </div>
-      <div class="goalrow"><span>${m.goal == null ? 'No goal set' : `Goal <b>${esc(fmt(m, m.goal))} ${esc(unitOf(m))}</b>`}</span>
+      ${m.goal == null ? '' : `<div class="goalrow"><span>Goal <b>${esc(fmt(m, m.goal))} ${esc(unitOf(m))}</b></span>
         <span>${p == null ? '' : p >= 1 ? '✅ Goal met' : `<b>${Math.round(p * 100)}%</b> there`}</span></div>
-      <div class="bar ${p >= 1 ? 'done' : ''}"><div style="width:${(p ?? 0) * 100}%"></div></div>
-      ${entries.length ? '<div class="chart"></div>' : `<div class="empty">Tap + to log your first result</div>`}
-      ${entries.length ? `<details><summary>History (${entries.length})</summary><table>
+      <div class="bar ${p >= 1 ? 'done' : ''}"><div style="width:${(p ?? 0) * 100}%"></div></div>`}
+      ${entries.length ? `<details><summary>Chart &amp; history (${entries.length})</summary><div class="chart"></div><table>
         ${[...entries].reverse().map(e => `<tr><td>${esc(niceDate(e.date))}</td><td>${esc(fmt(m, e.value))} ${esc(unitOf(m))}</td>
           <td><button class="x" data-del="${esc(e.id)}" aria-label="Delete entry">✕</button></td></tr>`).join('')}</table></details>` : ''}`;
     card.querySelector('[data-act=log]').onclick = () => openLog(m.id);
@@ -607,8 +620,9 @@ function render() {
       data.entries = data.entries.filter(e => e.id !== b.dataset.del);
       data.deleted.push(b.dataset.del); save();
     });
-    cards.append(card); // in the DOM first so the chart can measure its width
-    if (entries.length) drawChart(card.querySelector('.chart'), m, entries, 'm' + i);
+    cards.append(card);
+    // drawn on open: a closed chart has no width to measure
+    if (entries.length) card.querySelector('details').ontoggle = () => drawChart(card.querySelector('.chart'), m, entries, 'm' + i);
   });
 }
 
@@ -624,6 +638,7 @@ function renderHero() {
         stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - avg)}"/>` : ''}</svg>
     <div class="pct">${scored.length ? Math.round(avg * 100) + '%' : '—'}</div>`;
   $('heroTitle').textContent = !scored.length ? "Let's get to work" : avg >= 1 ? 'Test ready 🔥' : avg >= .66 ? 'Closing in' : avg >= .33 ? 'Building momentum' : 'Just getting started';
+  $('goalsShort').textContent = scored.length ? `${Math.round(avg * 100)}% ready · ${met}/${scored.length} met` : '';
   $('heroSub').textContent = !scored.length ? 'Log results against your goals to see your readiness.'
     : `${met} of ${scored.length} goals met${last ? ` · last logged ${niceDate(last)}` : ''}`;
 }
@@ -697,7 +712,8 @@ function renderWeek() {
     ...data.cardio.filter(inWeek).map(c => ({ id: c.id, date: c.date, key: 'cardio', kcal: cardioKcal(c),
       text: [c.type, c.seconds ? dur(c.seconds) : '', c.distance ? `${c.distance} mi` : ''].filter(Boolean).join(' · ') })),
   ].sort((a, b) => b.date.localeCompare(a.date));
-  $('sessions').innerHTML = week.length ? `<p class="hint"><b>${week.length} workout${week.length > 1 ? 's' : ''} done this week</b> · ~${week.reduce((n, w) => n + w.kcal, 0)} kcal burned (low estimate)</p>` + week.map(w => `<div class="session"><b>${esc(new Date(w.date + 'T12:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }))}</b>
+  $('sessionsTitle').textContent = `Logged this week (${week.length})`;
+  $('sessions').innerHTML = week.length ? week.map(w => `<div class="session"><b>${esc(new Date(w.date + 'T12:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }))}</b>
       <span>${esc(w.text)}${w.kcal ? ` · ~${w.kcal} kcal` : ''}</span>
       <button class="x" data-key="${w.key}" data-del-wo="${esc(w.id)}" aria-label="Delete workout">✕</button></div>`).join('')
     : '<p class="hint">No workouts logged this week yet.</p>';
@@ -788,7 +804,6 @@ function openWorkout(rows, existing = null) {
   $('woDlg').showModal();
 }
 $('startSuggested').onclick = () => openWorkout(suggestSession(data.workouts, today(), 4, data.cardio));
-$('startBlank').onclick = () => openWorkout([]);
 $('addRow').onclick = () => addRow().focus();
 $('woForm').onsubmit = ev => {
   ev.preventDefault();
@@ -816,16 +831,14 @@ const removeItem = (key, id, what) => {
 
 function renderExercises() {
   const series = exerciseSeries(data.workouts), el = $('exProgress');
-  el.innerHTML = series.length ? '' : '<div class="panel empty">Add weights to your workout exercises and a chart for each one shows up here.</div>';
+  el.innerHTML = series.length ? '' : '<div class="empty">Add weights to your workout exercises and a chart for each one shows up here.</div>';
   series.forEach((ex, i) => {
     const pts = ex.points, latest = pts.at(-1).value, prev = pts.at(-2)?.value, best = Math.max(...pts.map(p => p.value));
     const diff = prev == null ? null : latest - prev, since = latest - pts[0].value;
-    const card = document.createElement('article');
-    card.className = 'card';
-    card.innerHTML = `<div class="eyebrow"><button type="button" class="linkish exname" data-how="${esc(ex.name)}">${esc(ex.name)} ⓘ</button></div>
-      <div class="value">${esc(latest)}<small>lb</small></div>
-      <div class="trend ${diff > 0 ? 'good' : diff < 0 ? 'bad' : ''}">${diff == null ? `First logged ${esc(niceDate(pts[0].date))}` : diff === 0 ? '— same as last time'
-        : `${diff > 0 ? '▲' : '▼'} ${Math.abs(diff)} lb vs last time`}</div>
+    const card = document.createElement('details');
+    card.className = 'line';
+    card.innerHTML = `<summary><span>${esc(ex.name)}</span><span>${esc(latest)} lb${diff ? ` <span class="${diff > 0 ? 'good' : 'bad'}">${diff > 0 ? '▲' : '▼'} ${Math.abs(diff)}</span>` : ''}</span></summary>
+      <button type="button" class="linkish" data-how>How to ›</button>
       ${(g => g == null ? '' : (o => `<div class="goalrow"><span>Goal <b>${esc(g)} lb</b></span><span>${o.met ? '✅ Goal met' : `<b>${Math.round(o.pct * 100)}%</b> there`}</span></div>
         <div class="bar ${o.met ? 'done' : ''}"><div style="width:${o.pct * 100}%"></div></div>`)(outlook(pts, g)))(liftGoal(ex.name))}
       <div class="goalrow"><span>Best <b>${esc(best)} lb</b>${latest === best && pts.length > 1 ? ' 🏆' : ''}</span>
@@ -834,7 +847,7 @@ function renderExercises() {
       ${(a => a ? `<div class="next">🎯 Next time: <b>${esc(setsText(a.next) ?? [setsReps(a.next), a.next.weight ? `@ ${a.next.weight} lb` : ''].filter(Boolean).join(' '))}</b><small>${esc(a.why)}</small></div>` : '')(advise(data.workouts, ex.name, undefined, planReps(ex.name)))}`;
     card.querySelector('[data-how]').onclick = () => openHow(ex.name);
     el.append(card);
-    if (pts.length > 1) drawChart(card.querySelector('.chart'), { name: ex.name, time: false, unit: 'lb', goal: null }, pts, 'ex' + i);
+    if (pts.length > 1) card.ontoggle = () => drawChart(card.querySelector('.chart'), { name: ex.name, time: false, unit: 'lb', goal: null }, pts, 'ex' + i);
   });
 }
 
@@ -843,22 +856,21 @@ const liftGoal = name => data.liftGoals.find(g => g.id === liftKey(name))?.goal 
 const BIG_LIFTS = ['Back squat', 'Bench press', 'Deadlift', 'Overhead press'];
 
 // One progress card: start -> now, bar toward goal, weekly rate and projected date.
-function startRow({ name, points, goal, f, unit, better, editKey }) {
+function startRow({ name, points, goal, f, unit }) {
   const first = points[0], last = points.at(-1), o = outlook(points, goal);
   const diff = first && last !== first ? last.value - first.value : null;
-  const good = better ?? (o && diff ? (diff > 0) === (goal > first.value) : null);
+  const good = o && diff ? (diff > 0) === (goal > first.value) : null;
   const cls = good == null ? '' : good ? 'good' : 'bad';
   const rate = o && o.perWeek ? `${o.perWeek > 0 ? '▲' : '▼'} ${f(Math.abs(o.perWeek))}${unit ? ' ' + unit : ''}/wk` : '';
-  const foot = !goal ? `<span></span><button class="linkish" data-goal="${esc(editKey)}">+ Set a goal</button>`
-    : !o ? `<span>No results yet</span><span></span>`
+  const foot = !o ? `<span>No results yet</span><span></span>`
     : `<span><b>${Math.round(o.pct * 100)}%</b> of the way</span><span class="${o.status === 'met' || o.status === 'onpace' ? 'good' : o.status === 'away' ? 'bad' : ''}">${
       o.status === 'met' ? '✅ Goal met' : o.status === 'onpace' ? `On pace for ~${esc(niceDate(o.eta))}${new Date(o.eta) > new Date(Date.now() + 365 * 864e5) ? ` ${o.eta.slice(0, 4)}` : ''} · ${esc(rate)}`
       : o.status === 'away' ? `Moving away from goal · ${esc(rate)}` : o.status === 'flat' ? 'No change yet' : 'Log again to see your pace'}</span>`;
   return `<div class="srow">
-    <div class="srow-top"><b>${esc(name)}</b><span class="gchip">${goal != null ? `Goal <b>${esc(f(goal))}${unit ? ' ' + esc(unit) : ''}</b>` : ''}</span></div>
+    <div class="srow-top"><b>${esc(name)}</b><span class="gchip">Goal <b>${esc(f(goal))}${unit ? ' ' + esc(unit) : ''}</b></span></div>
     ${first ? `<div class="srow-mid"><span>${esc(f(first.value))} <small>${esc(niceDate(first.date))}</small></span>${diff != null ? `<span class="arrow">→</span>
       <span>${esc(f(last.value))} <small>${esc(niceDate(last.date))}</small></span><span class="chg ${cls}">${diff > 0 ? '▲' : diff < 0 ? '▼' : ''} ${esc(f(Math.abs(diff)))}${unit ? ' ' + esc(unit) : ''}</span>` : ''}</div>` : ''}
-    ${goal != null && o ? `<div class="bar ${o.met ? 'done' : ''}"><div style="width:${o.pct * 100}%"></div></div>` : ''}
+    ${o ? `<div class="bar ${o.met ? 'done' : ''}"><div style="width:${o.pct * 100}%"></div></div>` : ''}
     <div class="srow-foot">${foot}</div></div>`;
 }
 
@@ -866,24 +878,20 @@ function renderStart() {
   const firsts = data.metrics.map(m => sortedEntries(m)[0]?.date).filter(Boolean).sort();
   const startDate = firsts[0];
   const series = exerciseSeries(data.workouts);
-  const lifts = [...series.map(ex => ({ name: ex.name, points: ex.points })),
-    ...data.liftGoals.filter(g => g.goal != null && !series.some(ex => liftKey(ex.name) === g.id)).map(g => ({ name: g.name, points: [] }))];
+  const lifts = data.liftGoals.filter(g => g.goal != null)
+    .map(g => ({ ...g, points: series.find(ex => liftKey(ex.name) === g.id)?.points ?? [] }));
   $('startTitle').textContent = startDate ? `Started ${niceDate(startDate)}` : 'Set your starting point';
   const days = startDate ? Math.round((Date.parse(today()) - Date.parse(startDate)) / 864e5) : 0;
   $('startSub').textContent = !startDate ? 'Enter where you are now and where you want to be. The app tracks how far you\u2019ve come.'
     : `${days >= 14 ? Math.floor(days / 7) + ' weeks' : days + ' days'} of work`;
-  const bench = data.metrics.filter(m => sortedEntries(m).length || m.goal != null).map(m => startRow({ name: m.name, points: sortedEntries(m), goal: m.goal,
-    f: v => fmt(m, v), unit: unitOf(m), editKey: 'm:' + m.id }));
-  const liftRows = lifts.map(l => { const g = liftGoal(l.name);
-    return startRow({ name: l.name, points: l.points, goal: g, f: v => String(Math.round(v * 10) / 10), unit: 'lb',
-      better: g == null && l.points.length > 1 ? (l.points.at(-1).value > l.points[0].value ? true : l.points.at(-1).value < l.points[0].value ? false : null) : null, editKey: 'l:' + l.name }); });
+  const bench = data.metrics.filter(m => m.goal != null).map(m => startRow({ name: m.name, points: sortedEntries(m), goal: m.goal, f: v => fmt(m, v), unit: unitOf(m) }));
+  const liftRows = lifts.map(l => startRow({ name: l.name, points: l.points, goal: l.goal, f: v => String(Math.round(v * 10) / 10), unit: 'lb' }));
   $('startBody').innerHTML = (bench.length ? `<div class="shead">Benchmarks</div><div class="srows">${bench.join('')}</div>` : '')
     + (liftRows.length ? `<div class="shead">Lifts · heaviest weight</div><div class="srows">${liftRows.join('')}</div>` : '');
-  $('startBody').querySelectorAll('[data-goal]').forEach(b => b.onclick = () => openBaseline(b.dataset.goal));
   $('startBtn').className = startDate ? 'btn' : 'btn primary';
 }
 
-function openBaseline(focusKey, defaults = null) {
+function openBaseline(defaults = null) {
   const firsts = data.metrics.map(m => sortedEntries(m)[0]?.date).filter(Boolean).sort();
   const startDate = defaults ? data.settings.planStart : firsts[0] ?? today();
   $('baseDate').value = startDate;
@@ -906,9 +914,6 @@ function openBaseline(focusKey, defaults = null) {
   }).join('') + `<div class="base-row"><input id="newLift" list="exList" autocomplete="off" placeholder="Add another lift…" aria-label="Another lift"><span class="ro">—</span>
       <input id="newLiftGoal" type="number" min="0" step="any" inputmode="decimal" placeholder="lb" aria-label="Its goal"></div>`;
   $('baseDlg').showModal();
-  const target = focusKey?.startsWith('m:') ? $('baseList').querySelector(`[data-goal-mid="${CSS.escape(focusKey.slice(2))}"]`)
-    : focusKey?.startsWith('l:') ? $('liftList').querySelector(`[data-lift="${CSS.escape(focusKey.slice(2))}"]`) : null;
-  target?.focus();
 }
 $('startBtn').onclick = () => openBaseline();
 $('baseForm').onsubmit = ev => {
@@ -953,12 +958,12 @@ function renderHistory() {
   $('history').innerHTML = [...weeks].map(([start, ws]) => `
     <div class="wk-head"><span class="eyebrow">Week of ${esc(niceDate(start))}</span>
       <span>${ws.length} workout${ws.length > 1 ? 's' : ''} · ${ws.reduce((n, w) => n + w.exercises.reduce((m, x) => m + (x.sets || 1), 0), 0)} sets</span></div>
-    ${ws.map(w => `<div class="wo">
-      <div class="wo-top"><div><b>${esc(longDate(w.date))}</b><span class="muted">${w.exercises.length} exercises · ~${workoutKcal(w)} kcal est.</span></div>
-        <div class="wo-btns"><button class="mini" data-wo="${esc(w.id)}" data-act="repeat">Repeat</button><button class="mini" data-wo="${esc(w.id)}" data-act="edit">Edit</button>
-          <button class="mini danger" data-wo="${esc(w.id)}" data-act="del" aria-label="Delete workout">✕</button></div></div>
+    <div class="panel fold">${ws.map(w => `<details class="line wo">
+      <summary><span>${esc(longDate(w.date))}</span><span>${w.exercises.length} exercise${w.exercises.length > 1 ? 's' : ''} · ~${workoutKcal(w)} kcal</span></summary>
       <table>${w.exercises.map(x => `<tr><td><span class="grp-dot" title="${esc(groupLabel(x.group))}"></span>${esc(x.name)}</td>
-        ${setsText(x) ? `<td colspan="2">${esc(setsText(x).replaceAll('×', ' × '))}${x.weight ? ' lb' : ''}</td>` : `<td>${esc(setsReps(x).replace('×', ' × '))}</td><td>${x.weight ? esc(x.weight) + ' lb' : ''}</td>`}</tr>`).join('')}</table></div>`).join('')}`).join('');
+        ${setsText(x) ? `<td colspan="2">${esc(setsText(x).replaceAll('×', ' × '))}${x.weight ? ' lb' : ''}</td>` : `<td>${esc(setsReps(x).replace('×', ' × '))}</td><td>${x.weight ? esc(x.weight) + ' lb' : ''}</td>`}</tr>`).join('')}</table>
+      <div class="wo-btns"><button class="mini" data-wo="${esc(w.id)}" data-act="repeat">Repeat</button><button class="mini" data-wo="${esc(w.id)}" data-act="edit">Edit</button>
+          <button class="mini danger" data-wo="${esc(w.id)}" data-act="del" aria-label="Delete workout">✕</button></div></details>`).join('')}</div>`).join('');
   $('history').querySelectorAll('[data-wo]').forEach(b => b.onclick = () => {
     const w = data.workouts.find(x => x.id === b.dataset.wo);
     if (b.dataset.act === 'repeat') openWorkout(w.exercises);
@@ -974,16 +979,12 @@ const cardioIcon = type => /run|jog/i.test(type) ? '🏃' : /stair/i.test(type) 
 
 function renderCardio() {
   const weeks = cardioWeeks(data.cardio, today()), now = weeks.at(-1);
-  const runs = data.cardio.filter(c => c.date >= now.start && pace(c));
-  const avgPace = runs.length ? runs.reduce((a, c) => a + c.seconds, 0) / runs.reduce((a, c) => a + c.distance, 0) : null;
-  const target = GROUPS.find(g => g.id === 'cardio').target, hrs = data.cardio.filter(c => c.date >= now.start && c.hr).map(c => c.hr);
+  const target = GROUPS.find(g => g.id === 'cardio').target;
   $('cardioTiles').innerHTML = [
-    ['Sessions this week', `${now.sessions}<small>/ ${target}</small>`],
-    ['Time this week', `${Math.floor(now.minutes / 60)}:${String(Math.round(now.minutes % 60)).padStart(2, '0')}<small>h:mm</small>`],
-    ['Distance this week', `${Math.round(now.miles * 10) / 10}<small>mi</small>`],
-    ['Avg pace this week', avgPace ? `${dur(avgPace)}<small>/mi</small>` : '—'],
-    ['Calories this week', `${data.cardio.filter(c => c.date >= now.start).reduce((a, c) => a + cardioKcal(c), 0)}<small>kcal est.</small>`],
-    ['Avg heart rate', hrs.length ? `${Math.round(hrs.reduce((a, b) => a + b, 0) / hrs.length)}<small>bpm</small>` : '—'],
+    ['Sessions', `${now.sessions}<small>/ ${target}</small>`],
+    ['Time', `${Math.floor(now.minutes / 60)}:${String(Math.round(now.minutes % 60)).padStart(2, '0')}<small>h:mm</small>`],
+    ['Distance', `${Math.round(now.miles * 10) / 10}<small>mi</small>`],
+    ['Calories', `${data.cardio.filter(c => c.date >= now.start).reduce((a, c) => a + cardioKcal(c), 0)}<small>kcal est.</small>`],
   ].map(([k, v]) => `<div class="tile"><div class="eyebrow">${k}</div><div class="big">${v}</div></div>`).join('');
   drawBars($('cardioChart'), weeks);
 
@@ -992,13 +993,12 @@ function renderCardio() {
     const stats = [c.seconds ? dur(c.seconds) : '', c.distance ? `${c.distance} mi` : '', pace(c) ? `${dur(pace(c))}/mi` : '',
       c.hr || c.hrMax ? `♥ ${c.hr ?? '–'}${c.hrMax ? ` avg · ${c.hrMax} max` : ''}` : '', kcalText(c),
       c.vest ? `${c.vest} lb load` : '', c.rpe ? `Effort ${c.rpe}/10` : ''].filter(Boolean);
-    return `<div class="crow"><div class="c-ico" aria-hidden="true">${cardioIcon(c.type)}</div>
-      <div class="c-body"><b>${esc(c.type)}</b>${c.style ? `<span class="ctag">${esc(c.style)}</span>` : ''}${c.difficulty ? `<span class="ctag ${c.difficulty >= 3 ? 'hot' : ''}">${esc(DIFFS[c.difficulty - 1] ?? '')}</span>` : ''}
-        <div class="when" style="margin:1px 0 0">${esc(longDate(c.date))}</div>
+    return `<details class="line"><summary><span>${cardioIcon(c.type)} ${esc(c.type)}</span><span>${esc([niceDate(c.date), c.seconds ? dur(c.seconds) : '', cardioKcal(c) ? `~${cardioKcal(c)} kcal` : ''].filter(Boolean).join(' · '))}</span></summary>
+        ${c.style ? `<span class="ctag" style="margin:0 6px 0 0">${esc(c.style)}</span>` : ''}${c.difficulty ? `<span class="ctag ${c.difficulty >= 3 ? 'hot' : ''}" style="margin:0">${esc(DIFFS[c.difficulty - 1] ?? '')}</span>` : ''}
         <div class="c-stats">${stats.map(x => `<span>${esc(x)}</span>`).join(' · ')}</div>
-        ${c.notes ? `<div class="c-notes">${esc(c.notes)}</div>` : ''}</div>
+        ${c.notes ? `<div class="c-notes">${esc(c.notes)}</div>` : ''}
       <div class="wo-btns"><button class="mini" data-c="${esc(c.id)}" data-act="edit">Edit</button>
-        <button class="mini danger" data-c="${esc(c.id)}" data-act="del" aria-label="Delete session">✕</button></div></div>`;
+        <button class="mini danger" data-c="${esc(c.id)}" data-act="del" aria-label="Delete session">✕</button></div></details>`;
   }).join('') : '<div class="empty">No cardio yet. Tap + Log cardio after your next session.</div>';
   $('cardioList').querySelectorAll('[data-c]').forEach(b => b.onclick = () => {
     const c = data.cardio.find(x => x.id === b.dataset.c);
@@ -1071,7 +1071,6 @@ $('cardioForm').onsubmit = ev => {
   $('cardioDlg').close(); save();
 };
 $('cardioLog').onclick = () => openCardio();
-$('weekCardio').onclick = () => openCardio();
 $('histLog').onclick = () => openWorkout([]);
 
 // ---------- plan: today ----------
@@ -1151,14 +1150,35 @@ function openHow(name, item, date) {
 }
 $('swapOpen').onclick = () => { $('swapPick').hidden = false; $('swapOpen').hidden = true; };
 
+// Anything logged on a day that isn't one of that day's plan items.
+function offPlan(date, p) {
+  return [
+    ...data.workouts.filter(w => w.date === date)
+      .map(w => ({ w, exercises: w.exercises.filter(x => !p.items.some(it => it.kind === 'lift' && same(it.name, x.name))) })).filter(o => o.exercises.length)
+      .map(({ w, exercises }) => ({ text: exercises.map(exText).join(' · '), kcal: workoutKcal({ ...w, exercises }), open: () => openWorkout(w.exercises, w) })),
+    ...data.cardio.filter(c => c.date === date && !p.items.some(it => it.kind === 'cardio' && (c.planKey === it.key || same(c.type, it.type))))
+      .map(c => ({ text: [c.type, c.seconds ? dur(c.seconds) : '', c.distance ? `${c.distance} mi` : ''].filter(Boolean).join(' · '), kcal: cardioKcal(c), open: () => openCardio(c) })),
+  ];
+}
+
+function renderStats() {
+  const mon = weekStart(viewDate), stats = (from, to) => periodStats(data.workouts, data.cardio, from, to, workoutKcal, cardioKcal);
+  const cols = [[viewDate === today() ? 'Today' : longDate(viewDate), stats(viewDate, viewDate)],
+    [mon === weekStart(today()) ? 'This week' : 'That week', stats(mon, shiftDate(mon, 6))], ['Week before', stats(shiftDate(mon, -7), shiftDate(mon, -1))]];
+  const rows = [['Lifting workouts', s => s.workouts], ['Sets', s => s.sets], ['Cardio sessions', s => s.sessions], ['Cardio minutes', s => Math.round(s.minutes)],
+    ['Miles', s => Math.round(s.miles * 10) / 10], ['Calories (est.)', s => s.kcal]];
+  $('stats').innerHTML = `<tr><th></th>${cols.map(([h]) => `<th scope="col">${esc(h)}</th>`).join('')}</tr>`
+    + rows.map(([label, f]) => `<tr><th scope="row">${label}</th>${cols.map(([, s]) => `<td>${f(s)}</td>`).join('')}</tr>`).join('');
+}
+
 function renderToday() {
-  const st = data.settings, shin = shinNow(), p = planDay(viewDate), isToday = viewDate === today();
+  const st = data.settings, shin = shinNow(), p = planDay(viewDate), isToday = viewDate === today(), extras = offPlan(viewDate, p);
   $('todayEyebrow').textContent = `Week ${p.week}${p.week > 4 ? ' (plan written for weeks 1–4)' : ''} · ${isToday ? 'Today, ' : ''}${DAY_NAMES[p.day]}`;
   $('todayTitle').textContent = p.title;
   const monday = weekStart(viewDate);
   $('dayStrip').innerHTML = Array.from({ length: 7 }, (_, i) => {
     const d = shiftDate(monday, i), dp = planDay(d), req = dp.items.filter(it => !it.optional);
-    const done = req.length > 0 && req.every(it => itemDone(it, d));
+    const done = (req.length > 0 && req.every(it => itemDone(it, d))) || offPlan(d, dp).length > 0;
     return `<button type="button" data-day="${d}" class="${d === viewDate ? 'sel' : ''} ${done ? 'done' : ''} ${d === today() ? 'today-chip' : ''}">${DAY_NAMES[dp.day].slice(0, 3)}<b>${new Date(d + 'T12:00').getDate()}</b></button>`;
   }).join('');
   $('dayStrip').querySelectorAll('[data-day]').forEach(b => b.onclick = () => { viewDate = b.dataset.day; render(); });
@@ -1172,10 +1192,13 @@ function renderToday() {
     const detail = it.kind === 'cardio' ? esc(it.label ?? `${it.minutes} min`) : `${esc(it.label ?? `${it.sets} × ${it.reps}`)}${w ? ` · <em>try ${esc(w)} lb</em>` : ''}`;
     return `<div class="titem"><label class="tcheck"><input type="checkbox" data-i="${i}" aria-label="Done: ${esc(it.name)}" ${itemDone(it, viewDate) ? 'checked' : ''}><span class="tbox" aria-hidden="true"></span></label>
       <button type="button" class="tinfo" data-how="${esc(it.name)}" data-n="${i}"><span><b>${esc(it.name)}</b><small>${detail}${it.swappedFrom ? ` · swapped for ${esc(it.swappedFrom)}` : ''}</small></span><i>${it.kind === 'lift' ? 'How to / swap ›' : 'How to ›'}</i></button></div>`;
-  }).join('') : `<div class="empty">${p.skipped ? 'Rest day on a 4-day week.' : 'Rest day. Recover and sleep well.'}</div>`;
+  }).join('') : extras.length ? '' : `<div class="empty">${p.skipped ? 'Rest day on a 4-day week.' : 'Rest day. Recover and sleep well.'}</div>`;
   $('todayItems').querySelectorAll('[data-how]').forEach(b => b.onclick = () => openHow(b.dataset.how, p.items[+b.dataset.n], viewDate));
   $('todayItems').querySelectorAll('[data-i]').forEach(cb => cb.onchange = () => setItem(p.items[+cb.dataset.i], viewDate, cb.checked));
-  $('todayLog').hidden = !p.items.some(it => it.kind === 'lift');
+  $('todayExtra').innerHTML = extras.length ? '<div class="eyebrow">Also logged</div>' + extras.map((x, i) =>
+    `<button type="button" class="extra" data-x="${i}"><span>✓ ${esc(x.text)}</span><small>${x.kcal ? `~${x.kcal} kcal ` : ''}›</small></button>`).join('') : '';
+  $('todayExtra').querySelectorAll('[data-x]').forEach(b => b.onclick = () => extras[+b.dataset.x].open());
+  $('todayLog').textContent = p.items.some(it => it.kind === 'lift') ? 'Log weights & reps' : 'Log a workout';
   const kcal = estimateKcal({ exercises: p.items.filter(it => it.kind === 'lift'),
     cardio: p.items.filter(it => it.kind === 'cardio').map(it => ({ ...it, seconds: it.minutes * 60 })) }, weightOn(viewDate));
   $('todayKcal').hidden = !kcal;
@@ -1189,6 +1212,7 @@ $('todayLog').onclick = () => {
   openWorkout(rows, existing ?? null);
   $('woDate').value = viewDate;
 };
+$('todayCardio').onclick = () => { openCardio(); $('cDate').value = viewDate; };
 
 // ---------- safety ----------
 const unwellPrompt = $('unwellBody').innerHTML;
@@ -1220,10 +1244,10 @@ function renderShin() {
   $('shinChecks').querySelectorAll('input').forEach(c => c.checked = !!x?.[c.dataset.shin]);
   $('shinTitle').textContent = x?.pain == null ? 'How do your shins feel?' : x.pain === 0 ? 'Pain-free today 👍' : `Pain ${x.pain}/10 today`;
   $('shinLocks').innerHTML = `<span class="lock ${st.stairsUnlocked ? 'on' : 'off'}">${st.stairsUnlocked ? '✅ Stairs OK' : '🔒 Stairs locked until pain-free'}</span>
-    <span class="lock ${st.runUnlocked ? 'on' : 'off'}">${st.runUnlocked ? '✅ Running unlocked' : `🔒 Running: ${st.streak}/7 pain-free days`}</span>`;
+    <span class="lock ${st.runUnlocked ? 'on' : 'off'}">${st.runUnlocked ? '✅ Running unlocked' : `🔒 Running: ${st.streak}/7 pain-free days`}</span>`
+    + (st.stairsUnlocked && !st.sameDay ? `<p class="hint">Stair test: 3 min warm-up, then 60 steps/min without holding the rails, building up to 10 min. Log it under Test benchmarks.</p>` : '');
   $('shinAlert').innerHTML = (st.sameDay ? `<div class="alert danger"><b>Get same-day medical care.</b>Severe pain with tightness, numbness, or foot weakness needs to be seen today.</div>` : '')
-    + (st.checkIt.length ? `<div class="alert warn"><b>Get your shins checked</b>by a doctor or physical therapist: ${esc(st.checkIt.join('; '))}.</div>` : '')
-    + (st.stairsUnlocked && !st.sameDay ? `<p class="hint" style="margin-top:8px">Stair test: 3 min warm-up, then 60 steps/min without holding the rails, building up to 10 min. Log it under Test benchmarks.</p>` : '');
+    + (st.checkIt.length ? `<div class="alert warn"><b>Get your shins checked</b>by a doctor or physical therapist: ${esc(st.checkIt.join('; '))}.</div>` : '');
 }
 
 // ---------- daily log ----------
@@ -1297,7 +1321,7 @@ function applyPlanOnce() {
   for (const [id, goal] of Object.entries(PLAN_GOALS)) { const m = metricById(id); if (m) Object.assign(m, { goal, updated: Date.now() }); }
   data.settings = { ...data.settings, planApplied: true, updated: Date.now() };
   save();
-  openBaseline(null, { start: {}, goal: {} });
+  openBaseline({ start: {}, goal: {} });
   $('baseDlg').querySelector('.hint').textContent = 'Your plan is loaded. Enter your starting numbers (body weight, mile time, push-ups, pull-ups). Leave the body weight goal blank and it\u2019s set to the 12-week target: 12 lb under your start.';
 }
 
@@ -1449,8 +1473,9 @@ $('disconnect').onclick = () => {
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sync(); });
 addEventListener('online', sync);
 
-let resizeTimer;
-addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(render, 150); });
+let resizeTimer, lastWidth = innerWidth;
+addEventListener('resize', () => { if (innerWidth === lastWidth) return; lastWidth = innerWidth; clearTimeout(resizeTimer); resizeTimer = setTimeout(render, 150); });
+document.querySelectorAll('details.fold').forEach(d => d.ontoggle = () => { if (d.open) render(); }); // charts need a visible width
 showTab(location.hash.slice(1));
 // apply the plan after the first sync so a second device sees it was already applied
 sync().then(applyPlanOnce);

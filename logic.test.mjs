@@ -266,3 +266,14 @@ console.log('plan / shin / caffeine tests passed');
   assert.equal(done('2026-12-27'), 1); assert.equal(done('2026-12-28'), 0);
   console.log('calorie tests passed');
 }
+
+// daily / weekly stats: both ends of the range count, neighbours don't, missing numbers are fine
+{
+  const { periodStats } = await import('./logic.js');
+  const ws = ['2026-12-20', '2026-12-21', '2026-12-27', '2026-12-28'].map(date => ({ date, exercises: [{ name: 'Anything', sets: 3 }, { name: 'No sets' }] }));
+  const cs = [{ date: '2026-12-27', seconds: 1800, distance: 2 }, { date: '2026-12-22' }];
+  const stats = (a, b) => periodStats(ws, cs, a, b, () => 50, () => 100);
+  assert.deepEqual(stats('2026-12-21', '2026-12-27'), { workouts: 2, sets: 8, sessions: 2, minutes: 30, miles: 2, kcal: 300 });
+  assert.deepEqual(stats('2026-12-27', '2026-12-27'), { workouts: 1, sets: 4, sessions: 1, minutes: 30, miles: 2, kcal: 150 });
+  console.log('stats tests passed');
+}
