@@ -252,3 +252,17 @@ console.log('plan / shin / caffeine tests passed');
   assert.match(howTo('Assisted pull-up').tips.note, /assistance/);
   console.log('how-to tests passed');
 }
+
+// calories: low, net of resting burn, rounded down
+{
+  const { estimateKcal, recommend } = await import('./logic.js');
+  const bike = { type: 'Bike', seconds: 1800 };
+  assert.equal(estimateKcal({ cardio: [bike] }, 200), 170);
+  assert.ok(estimateKcal({ cardio: [{ ...bike, style: 'Easy' }] }, 200) < 170);
+  assert.equal(estimateKcal({ exercises: [{ group: 'legs', sets: 12 }] }, 200), 90);
+  assert.equal(estimateKcal({ cardio: [{ type: 'Run', seconds: null }] }, 200), 0); // no duration, no guess
+  // checked off on a later day of this week counts; next week doesn't
+  const done = date => recommend([{ date, exercises: [{ group: 'legs', sets: 3 }] }], '2026-12-23').find(g => g.id === 'legs').done;
+  assert.equal(done('2026-12-27'), 1); assert.equal(done('2026-12-28'), 0);
+  console.log('calorie tests passed');
+}

@@ -96,7 +96,7 @@ export function recommend(workouts, today, cardio = []) {
   const done = {}, recent = {};
   for (const w of workouts) for (const g of new Set(w.exercises.map(x => x.group).filter(Boolean))) {
     // a workout counts once per area it trains, however many exercises or sets
-    if (w.date >= start && w.date <= today) done[g] = (done[g] || 0) + 1;
+    if (w.date >= start && w.date < shift(start, 7)) done[g] = (done[g] || 0) + 1;
     if (w.date >= yesterday && w.date <= today) recent[g] = true;
   }
   return GROUPS.map(g => {
@@ -133,6 +133,20 @@ export function cardioWeeks(cardio, today, n = 8) {
   }
   return weeks;
 }
+
+// ---------- calories (deliberately low) ----------
+// Low-end MET per activity, minus the 1 MET you'd burn resting anyway; load and extra effort are ignored.
+// First match wins, so the more specific names come first.
+const METS = [[/vest/i, 7], [/stair/i, 6], [/assault|air bike/i, 6], [/run|jog/i, 6], [/ruck|hike/i, 5.5], [/incline/i, 4.5], [/walk/i, 3],
+  [/row/i, 4.8], [/bike|cycl/i, 4.8], [/swim/i, 5], [/elliptical/i, 4.5], [/jump rope/i, 7.5], [/sled/i, 5]];
+const netKcal = (met, minutes, lb) => (met - 1) * (lb / 2.2046) * minutes / 60;
+const roundDown = kcal => Math.floor(kcal / 5) * 5;
+// shortcut: assumes 2 min per set including rest; use real session length if workouts ever log one
+const liftKcal = (exercises, lb) => exercises.reduce((sum, x) => sum + netKcal(x.group === 'cardio' ? 5 : 3.5, (x.sets || 1) * 2, lb), 0);
+const cardioKcal = (c, lb) => netKcal(METS.find(([re]) => re.test(c.type))?.[1] ?? 3.5, (c.seconds || 0) / 60, lb)
+  * (c.style === 'Easy' || c.difficulty === 1 ? 0.85 : 1);
+export const estimateKcal = ({ exercises = [], cardio = [] }, lb) =>
+  roundDown(liftKcal(exercises, lb) + cardio.reduce((sum, c) => sum + cardioKcal(c, lb), 0));
 
 // Heaviest weight per day for every exercise that has a weight logged, newest-trained exercise first.
 export function exerciseSeries(workouts) {

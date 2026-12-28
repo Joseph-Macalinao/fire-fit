@@ -291,6 +291,7 @@
     <div id="todayAlerts"></div>
     <div class="titems" id="todayItems"></div>
     <div class="today-foot" id="todayFoot"><button class="btn primary" id="todayLog">Log weights &amp; reps</button><button class="btn danger" id="unwellBtn">Feel unwell?</button></div>
+    <p class="hint" id="todayKcal" style="margin-top:10px"></p>
     <p class="hint" id="todayTip" style="margin-top:10px">Stop each set with 2–3 reps left in the tank.</p>
   </section>
 
@@ -464,7 +465,7 @@
     </div>
     <div class="two">
       <label>Distance <input id="cDist" type="number" min="0" step="any" inputmode="decimal" placeholder="mi"></label>
-      <label>Calories <input id="cCal" type="number" min="0" step="1" inputmode="numeric" placeholder="kcal"></label>
+      <label>Calories <input id="cCal" type="number" min="0" step="1" inputmode="numeric" placeholder="auto"></label>
     </div>
     <fieldset><legend>Session type <em>(optional)</em></legend><div class="chips" id="cStyles"></div></fieldset>
     <fieldset><legend>Difficulty <em>(optional)</em></legend><div class="diff" id="cDiffs"></div></fieldset>
@@ -507,7 +508,7 @@
 </dialog>
 
 <script type="module">
-import { parseValue, formatValue, progress, trend, merge, GROUPS, groupOf, weekStart, recommend, suggestSession, parseDuration, pace, cardioWeeks, exerciseSeries, sinceStart, advise, outlook, summarizeSets, setsText, WEEK_PLAN, planFor, shinStatus, caffeineCheck, PROTEIN } from './logic.js';
+import { parseValue, formatValue, progress, trend, merge, GROUPS, groupOf, weekStart, recommend, suggestSession, parseDuration, pace, cardioWeeks, exerciseSeries, sinceStart, advise, outlook, summarizeSets, setsText, WEEK_PLAN, planFor, shinStatus, caffeineCheck, PROTEIN, estimateKcal } from './logic.js';
 import { howTo, figureSVG, alternatives } from './technique.js';
 
 const KEY = 'fireFitTracker', TOKEN_KEY = 'fireFitToken', GIST_KEY = 'fireFitGist';
@@ -668,6 +669,15 @@ const groupLabel = id => GROUPS.find(g => g.id === id)?.label ?? id;
 const setsReps = x => x.sets && x.reps ? `${x.sets}×${x.reps}` : x.sets ? `${x.sets} sets` : x.reps || '';
 const exText = x => setsText(x) ? `${x.name} ${setsText(x)}` : [x.name, setsReps(x), x.weight ? '@' + x.weight : ''].filter(Boolean).join(' ');
 
+// Body weight on that date (else the first one logged, else a light 150 lb so the estimate stays low).
+const weightOn = date => {
+  const es = data.entries.filter(e => e.metricId === 'bodyweight').sort((a, b) => a.date.localeCompare(b.date));
+  return (es.filter(e => e.date <= date).at(-1) ?? es[0])?.value ?? 150;
+};
+const workoutKcal = w => estimateKcal({ exercises: w.exercises }, weightOn(w.date));
+const cardioKcal = c => c.calories ?? estimateKcal({ cardio: [c] }, weightOn(c.date)); // a number you typed in wins
+const kcalText = c => c.calories ? `${c.calories} kcal` : cardioKcal(c) ? `~${cardioKcal(c)} kcal est.` : '';
+
 function renderWeek() {
   const t = today(), recs = recommend(data.workouts, t, data.cardio);
   const focus = recs.filter(r => r.ratio < 1).slice(0, 3);
@@ -681,16 +691,17 @@ function renderWeek() {
       <div class="bar ${r.ratio >= 1 ? 'done' : ''}"><div style="width:${Math.min(1, r.ratio) * 100}%"></div></div>
       <div class="tag">${isFocus ? (g.id === 'cardio' ? 'Focus next · log cardio' : 'Focus next') : r.ratio >= 1 ? '✅ Done for the week' : r.recent ? 'Trained recently · let it recover' : '&nbsp;'}</div></div>`;
   }).join('');
-  const week = data.workouts.filter(w => w.date >= weekStart(t) && w.date <= t).sort((a, b) => b.date.localeCompare(a.date));
-  $('sessions').innerHTML = week.length ? week.map(w => `<div class="session"><b>${esc(new Date(w.date + 'T12:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }))}</b>
-      <span>${w.exercises.map(x => esc(exText(x))).join(' · ')}</span>
-      <button class="x" data-del-wo="${esc(w.id)}" aria-label="Delete workout">✕</button></div>`).join('')
+  const inWeek = x => x.date >= weekStart(t) && x.date < shiftDate(weekStart(t), 7);
+  const week = [
+    ...data.workouts.filter(inWeek).map(w => ({ id: w.id, date: w.date, key: 'workouts', kcal: workoutKcal(w), text: w.exercises.map(exText).join(' · ') })),
+    ...data.cardio.filter(inWeek).map(c => ({ id: c.id, date: c.date, key: 'cardio', kcal: cardioKcal(c),
+      text: [c.type, c.seconds ? dur(c.seconds) : '', c.distance ? `${c.distance} mi` : ''].filter(Boolean).join(' · ') })),
+  ].sort((a, b) => b.date.localeCompare(a.date));
+  $('sessions').innerHTML = week.length ? `<p class="hint"><b>${week.length} workout${week.length > 1 ? 's' : ''} done this week</b> · ~${week.reduce((n, w) => n + w.kcal, 0)} kcal burned (low estimate)</p>` + week.map(w => `<div class="session"><b>${esc(new Date(w.date + 'T12:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }))}</b>
+      <span>${esc(w.text)}${w.kcal ? ` · ~${w.kcal} kcal` : ''}</span>
+      <button class="x" data-key="${w.key}" data-del-wo="${esc(w.id)}" aria-label="Delete workout">✕</button></div>`).join('')
     : '<p class="hint">No workouts logged this week yet.</p>';
-  $('sessions').querySelectorAll('[data-del-wo]').forEach(b => b.onclick = () => {
-    if (!confirm('Delete this workout?')) return;
-    data.workouts = data.workouts.filter(w => w.id !== b.dataset.delWo);
-    data.deleted.push(b.dataset.delWo); save();
-  });
+  $('sessions').querySelectorAll('[data-del-wo]').forEach(b => b.onclick = () => removeItem(b.dataset.key, b.dataset.delWo, 'workout'));
 }
 
 $('exList').innerHTML = GROUPS.flatMap(g => g.exercises).map(e => `<option value="${esc(e)}">`).join('');
@@ -943,7 +954,7 @@ function renderHistory() {
     <div class="wk-head"><span class="eyebrow">Week of ${esc(niceDate(start))}</span>
       <span>${ws.length} workout${ws.length > 1 ? 's' : ''} · ${ws.reduce((n, w) => n + w.exercises.reduce((m, x) => m + (x.sets || 1), 0), 0)} sets</span></div>
     ${ws.map(w => `<div class="wo">
-      <div class="wo-top"><div><b>${esc(longDate(w.date))}</b><span class="muted">${w.exercises.length} exercises</span></div>
+      <div class="wo-top"><div><b>${esc(longDate(w.date))}</b><span class="muted">${w.exercises.length} exercises · ~${workoutKcal(w)} kcal est.</span></div>
         <div class="wo-btns"><button class="mini" data-wo="${esc(w.id)}" data-act="repeat">Repeat</button><button class="mini" data-wo="${esc(w.id)}" data-act="edit">Edit</button>
           <button class="mini danger" data-wo="${esc(w.id)}" data-act="del" aria-label="Delete workout">✕</button></div></div>
       <table>${w.exercises.map(x => `<tr><td><span class="grp-dot" title="${esc(groupLabel(x.group))}"></span>${esc(x.name)}</td>
@@ -971,7 +982,7 @@ function renderCardio() {
     ['Time this week', `${Math.floor(now.minutes / 60)}:${String(Math.round(now.minutes % 60)).padStart(2, '0')}<small>h:mm</small>`],
     ['Distance this week', `${Math.round(now.miles * 10) / 10}<small>mi</small>`],
     ['Avg pace this week', avgPace ? `${dur(avgPace)}<small>/mi</small>` : '—'],
-    ['Calories this week', `${data.cardio.filter(c => c.date >= now.start).reduce((a, c) => a + (c.calories || 0), 0)}<small>kcal</small>`],
+    ['Calories this week', `${data.cardio.filter(c => c.date >= now.start).reduce((a, c) => a + cardioKcal(c), 0)}<small>kcal est.</small>`],
     ['Avg heart rate', hrs.length ? `${Math.round(hrs.reduce((a, b) => a + b, 0) / hrs.length)}<small>bpm</small>` : '—'],
   ].map(([k, v]) => `<div class="tile"><div class="eyebrow">${k}</div><div class="big">${v}</div></div>`).join('');
   drawBars($('cardioChart'), weeks);
@@ -979,7 +990,7 @@ function renderCardio() {
   const list = [...data.cardio].reverse().sort((a, b) => b.date.localeCompare(a.date));
   $('cardioList').innerHTML = list.length ? list.map(c => {
     const stats = [c.seconds ? dur(c.seconds) : '', c.distance ? `${c.distance} mi` : '', pace(c) ? `${dur(pace(c))}/mi` : '',
-      c.hr || c.hrMax ? `♥ ${c.hr ?? '–'}${c.hrMax ? ` avg · ${c.hrMax} max` : ''}` : '', c.calories ? `${c.calories} kcal` : '',
+      c.hr || c.hrMax ? `♥ ${c.hr ?? '–'}${c.hrMax ? ` avg · ${c.hrMax} max` : ''}` : '', kcalText(c),
       c.vest ? `${c.vest} lb load` : '', c.rpe ? `Effort ${c.rpe}/10` : ''].filter(Boolean);
     return `<div class="crow"><div class="c-ico" aria-hidden="true">${cardioIcon(c.type)}</div>
       <div class="c-body"><b>${esc(c.type)}</b>${c.style ? `<span class="ctag">${esc(c.style)}</span>` : ''}${c.difficulty ? `<span class="ctag ${c.difficulty >= 3 ? 'hot' : ''}">${esc(DIFFS[c.difficulty - 1] ?? '')}</span>` : ''}
@@ -1165,6 +1176,10 @@ function renderToday() {
   $('todayItems').querySelectorAll('[data-how]').forEach(b => b.onclick = () => openHow(b.dataset.how, p.items[+b.dataset.n], viewDate));
   $('todayItems').querySelectorAll('[data-i]').forEach(cb => cb.onchange = () => setItem(p.items[+cb.dataset.i], viewDate, cb.checked));
   $('todayLog').hidden = !p.items.some(it => it.kind === 'lift');
+  const kcal = estimateKcal({ exercises: p.items.filter(it => it.kind === 'lift'),
+    cardio: p.items.filter(it => it.kind === 'cardio').map(it => ({ ...it, seconds: it.minutes * 60 })) }, weightOn(viewDate));
+  $('todayKcal').hidden = !kcal;
+  $('todayKcal').textContent = `🔥 Predicted burn: about ${kcal} kcal for the full workout. Kept low on purpose${metricById('bodyweight') && data.entries.some(e => e.metricId === 'bodyweight') ? '' : '; log your body weight for a closer number'}.`;
 }
 $('todayLog').onclick = () => {
   const p = planDay(viewDate), existing = data.workouts.find(w => w.date === viewDate);
