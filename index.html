@@ -250,6 +250,11 @@
   .mrow { display:flex; gap:8px; font-size:.84rem; padding:4px 0; } .mrow i { flex:none; width:12px; height:12px; border-radius:50%; margin-top:4px; } .mrow span { color:var(--muted); }
   .mrow .m-fresh { background:#22b04a; } .mrow .m-ok { background:#e8b923; } .mrow .m-rest { background:#d93a3a; }
 
+  .results { display:flex; flex-direction:column; gap:6px; max-height:260px; overflow:auto; }
+  .results .extra { flex:none; cursor:pointer; } .results b { display:block; }
+  .four { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; }
+  .frow { display:flex; align-items:center; gap:8px; padding:7px 0; border-top:1px solid var(--line); font-size:.88rem; } .frow span { flex:1; min-width:0; } .frow small { color:var(--muted); display:block; }
+
   .week { background:var(--card); border:1px solid var(--line); border-radius:18px; padding:14px 16px; margin-bottom:10px; }
   .week-head { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap; }
   .week h2 { margin:2px 0 4px; font-size:1.25rem; }
@@ -319,6 +324,13 @@
     <table class="stats" id="stats"></table>
   </section>
 
+  <section class="panel">
+    <div class="start-head"><div class="eyebrow" id="foodTitle"></div><button class="btn primary" id="addFood">+ Add food</button></div>
+    <div class="tiles" id="foodTiles"></div>
+    <p class="hint" id="foodCompare"></p>
+    <div id="foodList"></div>
+  </section>
+
 </div>
 
 <div class="col on" data-tab="dash">
@@ -341,7 +353,7 @@
     <summary><span class="eyebrow">Weight, protein &amp; caffeine</span></summary>
     <div class="dgrid">
       <div class="dcell"><div class="eyebrow">Body weight</div><input id="dWeight" type="number" step="any" inputmode="decimal" placeholder="lb"><div class="meta" id="dWeightMeta"></div></div>
-      <div class="dcell"><div class="eyebrow">Protein</div><input id="dProtein" type="number" step="1" inputmode="numeric" placeholder="grams"><div class="bar" style="margin-top:8px"><div id="dProteinBar"></div></div><div class="meta" id="dProteinMeta"></div></div>
+      <div class="dcell"><div class="eyebrow">Protein not in food log</div><input id="dProtein" type="number" step="1" inputmode="numeric" placeholder="grams"><div class="bar" style="margin-top:8px"><div id="dProteinBar"></div></div><div class="meta" id="dProteinMeta"></div></div>
       <div class="dcell" style="grid-column:1/-1"><div class="eyebrow">Caffeine</div>
         <div class="counter"><span>☕ Small coffee</span><span><button type="button" data-caf="coffee" data-d="-1" aria-label="One less coffee">−</button> <b id="cCoffee">0</b> <button type="button" data-caf="coffee" data-d="1" aria-label="One more coffee">+</button></span></div>
         <div class="counter"><span>⚡ Energy drink</span><span><button type="button" data-caf="energy" data-d="-1" aria-label="One less energy drink">−</button> <b id="cEnergy">0</b> <button type="button" data-caf="energy" data-d="1" aria-label="One more energy drink">+</button></span></div>
@@ -423,6 +435,27 @@
     <p class="hint" id="logHint"></p>
     <div class="dlg-actions"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary">Save</button></div>
   </form>
+</dialog>
+
+<dialog id="foodDlg">
+  <h3 id="foodDlgTitle"></h3>
+  <form id="foodSearch">
+    <label>What did you eat? <input id="foodText" autocomplete="off" required placeholder="2 eggs, 8 oz steak, big mac…"></label>
+    <div class="dlg-actions" style="justify-content:flex-start"><button class="btn primary">Look it up</button><button type="button" class="btn" id="foodManual">Type it in myself</button></div>
+  </form>
+  <p class="hint" id="foodMsg" role="status" style="margin:10px 0"></p>
+  <div class="results" id="foodResults"></div>
+  <form id="foodForm" hidden>
+    <label>Food <input id="fName" required autocomplete="off"></label>
+    <div class="two" id="fPortionRow"><label>How many <input id="fQty" type="number" min="0" step="any" inputmode="decimal"></label><label>Portion <select id="fPortion"></select></label></div>
+    <div class="four"><label>Calories <input id="fKcal" type="number" min="0" step="any" inputmode="decimal" required></label><label>Protein g <input id="fProtein" type="number" min="0" step="any" inputmode="decimal"></label>
+      <label>Carbs g <input id="fCarbs" type="number" min="0" step="any" inputmode="decimal"></label><label>Fat g <input id="fFat" type="number" min="0" step="any" inputmode="decimal"></label></div>
+    <div class="dlg-actions"><button class="btn primary">Add it</button></div>
+  </form>
+  <details><summary>Hitting the lookup limit?</summary>
+    <p class="hint">Lookups use USDA's shared key, which only allows a few an hour. <a href="https://fdc.nal.usda.gov/api-key-signup" target="_blank" rel="noopener">Get your own free key</a> and paste it here. It stays on this device.</p>
+    <input id="foodKey" autocomplete="off" aria-label="USDA key" placeholder="USDA key (optional)" style="margin-top:6px"></details>
+  <div class="dlg-actions"><button type="button" class="btn" data-close>Close</button></div>
 </dialog>
 
 <dialog id="planDlg">
@@ -541,7 +574,7 @@
 </dialog>
 
 <script type="module">
-import { parseValue, formatValue, progress, trend, merge, GROUPS, groupOf, weekStart, recommend, suggestSession, parseDuration, pace, cardioWeeks, exerciseSeries, sinceStart, advise, outlook, summarizeSets, setsText, WEEK_PLAN, planFor, shinStatus, caffeineCheck, PROTEIN, estimateKcal, periodStats, planSlot, varyDay, muscleStatus, MUSCLES } from './logic.js?v=3';
+import { parseValue, formatValue, progress, trend, merge, GROUPS, groupOf, weekStart, recommend, suggestSession, parseDuration, pace, cardioWeeks, exerciseSeries, sinceStart, advise, outlook, summarizeSets, setsText, WEEK_PLAN, planFor, shinStatus, caffeineCheck, PROTEIN, estimateKcal, periodStats, planSlot, varyDay, muscleStatus, MUSCLES, parseFood, fromUSDA, fromOFF, pickPortion, portionMacros, foodTotals, restKcal } from './logic.js?v=4';
 import { howTo, figureSVG, alternatives, vitruvianSVG } from './technique.js?v=2';
 // Raise both v= numbers when those files change, or browsers may pair this page with an old cached copy and break.
 
@@ -578,12 +611,12 @@ function load() {
     const d = JSON.parse(localStorage.getItem(KEY));
     if (Array.isArray(d?.metrics) && Array.isArray(d?.entries)) {
       if (!d.deleted) { d.deleted = []; if (!d.entries.length) d.pristine = true; } // data from before sync existed
-      d.workouts ||= []; d.cardio ||= []; d.liftGoals ||= []; d.shin ||= []; d.daily ||= [];
+      d.workouts ||= []; d.cardio ||= []; d.liftGoals ||= []; d.shin ||= []; d.daily ||= []; d.food ||= [];
       d.settings = { ...DEFAULT_SETTINGS, ...d.settings };
       return d;
     }
   } catch {}
-  return { metrics: structuredClone(DEFAULT_METRICS), entries: [], workouts: [], cardio: [], liftGoals: [], shin: [], daily: [],
+  return { metrics: structuredClone(DEFAULT_METRICS), entries: [], workouts: [], cardio: [], liftGoals: [], shin: [], daily: [], food: [],
     settings: { ...DEFAULT_SETTINGS }, deleted: [], pristine: true };
 }
 let data = load();
@@ -603,6 +636,7 @@ function render() {
 
   renderToday();
   renderStats();
+  renderFood();
   renderMuscles();
   renderShin();
   renderDaily();
@@ -1210,11 +1244,11 @@ function renderMuscles() {
 }
 
 function renderStats() {
-  const mon = weekStart(viewDate), stats = (from, to) => periodStats(data.workouts, data.cardio, from, to, workoutKcal, cardioKcal);
+  const mon = weekStart(viewDate), stats = (from, to) => ({ ...periodStats(data.workouts, data.cardio, from, to, workoutKcal, cardioKcal), eaten: Math.round(foodTotals(data.food, from, to).kcal) });
   const cols = [[viewDate === today() ? 'Today' : longDate(viewDate), stats(viewDate, viewDate)],
     [mon === weekStart(today()) ? 'This week' : 'That week', stats(mon, shiftDate(mon, 6))], ['Week before', stats(shiftDate(mon, -7), shiftDate(mon, -1))]];
   const rows = [['Lifting workouts', s => s.workouts], ['Sets', s => s.sets], ['Cardio sessions', s => s.sessions], ['Cardio minutes', s => Math.round(s.minutes)],
-    ['Miles', s => Math.round(s.miles * 10) / 10], ['Calories (est.)', s => s.kcal]];
+    ['Miles', s => Math.round(s.miles * 10) / 10], ['Workout calories (est.)', s => s.kcal], ['Calories eaten', s => s.eaten]];
   $('stats').innerHTML = `<tr><th></th>${cols.map(([h]) => `<th scope="col">${esc(h)}</th>`).join('')}</tr>`
     + rows.map(([label, f]) => `<tr><th scope="row">${label}</th>${cols.map(([, s]) => `<td>${f(s)}</td>`).join('')}</tr>`).join('');
 }
@@ -1262,6 +1296,98 @@ $('todayLog').onclick = () => {
   $('woDate').value = viewDate;
 };
 $('todayCardio').onclick = () => { openCardio(); $('cDate').value = viewDate; };
+
+// ---------- food ----------
+const FOOD_KEY = 'fireFitFoodKey', MACROS = [['kcal', 'fKcal'], ['protein', 'fProtein'], ['carbs', 'fCarbs'], ['fat', 'fFat']];
+const commas = n => Math.round(n).toLocaleString();
+function renderFood() {
+  const list = data.food.filter(f => f.date === viewDate), t = foodTotals(list, viewDate), lb = weightOn(viewDate), rest = restKcal(lb);
+  const workout = periodStats(data.workouts, data.cardio, viewDate, viewDate, workoutKcal, cardioKcal).kcal, diff = t.kcal - rest - workout;
+  $('foodTitle').textContent = `Food · ${viewDate === today() ? 'today' : longDate(viewDate)}`;
+  $('foodTiles').innerHTML = [['Eaten', commas(t.kcal), 'kcal'], ['Protein', commas(t.protein), 'g'], ['Carbs', commas(t.carbs), 'g'], ['Fat', commas(t.fat), 'g']]
+    .map(([k, v, u]) => `<div class="tile"><div class="eyebrow">${k}</div><div class="big">${v}<small>${u}</small></div></div>`).join('');
+  $('foodCompare').innerHTML = !list.length ? 'Add what you eat to see how it compares with what you burn.'
+    : `<b style="color:var(--text)">${Math.abs(diff) < 50 ? 'About even with' : `${commas(Math.abs(diff))} kcal ${diff < 0 ? 'under' : 'over'}`} the day's burn.</b>
+      Burned: about ${commas(rest + workout)} kcal (${commas(rest)} at rest over the full day + ${commas(workout)} from workouts). Rough, low estimate based on ${esc(lb)} lb; walking around and work aren't counted.`;
+  $('foodList').innerHTML = list.map(f => `<div class="frow"><span>${esc(f.name)}<small>${[f.amount, `${commas(f.kcal)} kcal`, `P ${commas(f.protein)}`, `C ${commas(f.carbs)}`, `F ${commas(f.fat)}`].filter(Boolean).map(esc).join(' · ')}</small></span>
+    <button class="x" data-food="${esc(f.id)}" aria-label="Delete ${esc(f.name)}">✕</button></div>`).join('');
+  $('foodList').querySelectorAll('[data-food]').forEach(b => b.onclick = () => removeItem('food', b.dataset.food, 'food'));
+}
+
+const foodKey = () => localStorage.getItem(FOOD_KEY) || 'DEMO_KEY';
+async function getJson(url, opts = {}) {
+  const r = await fetch(url, { ...opts, signal: AbortSignal.timeout(12000) });
+  if (!r.ok) throw new Error(r.status);
+  return r.json();
+}
+// USDA first; Open Food Facts (packaged foods, entered by the public) when USDA is down, over its limit or has nothing.
+async function lookUpFood(query) {
+  try {
+    const d = await getJson(`https://api.nal.usda.gov/fdc/v1/foods/search?api_key=${encodeURIComponent(foodKey())}`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query, dataType: ['Survey (FNDDS)', 'Branded'], pageSize: 25 }) });
+    if (d.foods?.length) return { foods: d.foods.map(fromUSDA), note: 'From USDA. Pick the closest match.' };
+  } catch {}
+  const d = await getJson(`https://search.openfoodfacts.org/search?q=${encodeURIComponent(query)}&page_size=25&fields=product_name,brands,nutriments,serving_quantity`);
+  return { foods: (d.hits ?? []).map(fromOFF).filter(Boolean), note: 'USDA had no answer, so these are from Open Food Facts. Anyone can edit it, so check the numbers against the label.' };
+}
+
+let foodPick = null, foodSearchNo = 0;
+function showFoodForm(pick, name, asked = {}) {
+  foodPick = pick;
+  $('foodResults').innerHTML = ''; $('foodForm').hidden = false; $('fPortionRow').hidden = !pick;
+  $('fName').value = name;
+  for (const [, id] of MACROS) $(id).value = '';
+  if (!pick) { $('foodMsg').textContent = 'Use the numbers on the label.'; return $('fKcal').focus(); }
+  const { i, qty } = pickPortion(pick.portions, asked);
+  $('fPortion').innerHTML = pick.portions.map((p, n) => `<option value="${n}">${esc(p.label)}${p.grams === 1 ? '' : ` (${Math.round(p.grams)} g)`}</option>`).join('');
+  $('fPortion').value = i; $('fQty').value = qty;
+  $('foodMsg').textContent = 'Check the amount. You can change any number.';
+  fillMacros();
+}
+function fillMacros() {
+  const m = portionMacros(foodPick.per100, (Number($('fQty').value) || 0) * foodPick.portions[$('fPortion').value].grams);
+  for (const [k, id] of MACROS) $(id).value = m[k];
+}
+$('fQty').oninput = $('fPortion').onchange = fillMacros;
+function showFoods(foods, onPick) {
+  $('foodForm').hidden = true;
+  $('foodResults').innerHTML = foods.map((f, i) => `<button type="button" class="extra" data-f="${i}"><span><b>${esc(f.name)}</b>${esc(f.sub)}</span></button>`).join('');
+  $('foodResults').querySelectorAll('[data-f]').forEach(b => b.onclick = () => onPick(foods[+b.dataset.f]));
+}
+$('addFood').onclick = () => {
+  foodSearchNo++; // a lookup still running from last time must not land here
+  $('foodDlgTitle').textContent = `Add food · ${viewDate === today() ? 'today' : longDate(viewDate)}`;
+  $('foodText').value = ''; $('foodKey').value = localStorage.getItem(FOOD_KEY) ?? '';
+  const recent = [...new Map(data.food.map(f => [`${f.name}|${f.amount}`, f])).values()].slice(-8).reverse(); // one tap, no lookup
+  $('foodMsg').textContent = recent.length ? 'Or add something you had before:' : '';
+  showFoods(recent.map(f => ({ ...f, sub: [f.amount, `${commas(f.kcal)} kcal`].filter(Boolean).join(' · ') })), f => addFood(f));
+  $('foodDlg').showModal(); $('foodText').focus();
+};
+function addFood({ name, amount, kcal, protein, carbs, fat }) {
+  data.food.push({ id: uid(), date: viewDate, name, amount, kcal, protein, carbs, fat, updated: Date.now() });
+  $('foodDlg').close(); save();
+}
+$('foodManual').onclick = () => { foodSearchNo++; showFoodForm(null, $('foodText').value.trim()); };
+$('foodKey').onchange = () => { const k = $('foodKey').value.trim(); k ? localStorage.setItem(FOOD_KEY, k) : localStorage.removeItem(FOOD_KEY); };
+$('foodSearch').onsubmit = async ev => {
+  ev.preventDefault();
+  const asked = parseFood($('foodText').value), no = ++foodSearchNo;
+  if (!asked.query) return;
+  showFoods([]); $('foodMsg').textContent = 'Looking it up…';
+  try {
+    const { foods, note } = await lookUpFood(asked.query);
+    if (no !== foodSearchNo) return;
+    $('foodMsg').textContent = foods.length ? note : 'Nothing found. Try simpler words, or type it in yourself.';
+    showFoods(foods.map(f => ({ ...f, sub: [f.brand, `${Math.round(f.per100.kcal)} kcal per 100 g`].filter(Boolean).join(' · ') })), f => showFoodForm(f, f.brand ? `${f.name} (${f.brand})` : f.name, asked));
+  } catch {
+    if (no === foodSearchNo) $('foodMsg').textContent = "Couldn't look it up. Check your connection or try again later, or type it in yourself.";
+  }
+};
+$('foodForm').onsubmit = ev => {
+  ev.preventDefault();
+  const m = Object.fromEntries(MACROS.map(([k, id]) => [k, Math.max(0, Number($(id).value) || 0)]));
+  addFood({ name: $('fName').value.trim(), amount: foodPick ? `${$('fQty').value || 0} × ${foodPick.portions[$('fPortion').value].label}` : '', ...m });
+};
 
 // ---------- safety ----------
 const unwellPrompt = $('unwellBody').innerHTML;
@@ -1315,7 +1441,7 @@ function renderDaily() {
   const lost = weekAgo && latest ? weekAgo.value - latest.value : null;
   $('dWeightMeta').textContent = lost == null ? 'Target: lose 1–2 lb a week' : `${lost >= 0 ? '−' : '+'}${Math.abs(Math.round(lost * 10) / 10)} lb vs a week ago ${lost >= 1 && lost <= 2 ? '✓ on target' : lost > 2 ? '(faster than 1–2 lb)' : '(target 1–2 lb)'}`;
   if (document.activeElement !== $('dProtein')) $('dProtein').value = d.protein ?? '';
-  const pr = d.protein || 0;
+  const pr = (d.protein || 0) + Math.round(foodTotals(data.food, today()).protein); // typed in + food log
   $('dProteinBar').style.width = Math.min(100, pr / PROTEIN[0] * 100) + '%';
   $('dProteinBar').parentElement.classList.toggle('done', pr >= PROTEIN[0]);
   $('dProteinMeta').textContent = pr >= PROTEIN[0] ? `✓ ${pr} g (target ${PROTEIN[0]}–${PROTEIN[1]})` : `${PROTEIN[0] - pr} g to go (target ${PROTEIN[0]}–${PROTEIN[1]})`;

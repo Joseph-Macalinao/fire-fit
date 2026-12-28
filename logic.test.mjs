@@ -353,3 +353,30 @@ console.log('plan / shin / caffeine tests passed');
   for (const i of Object.values(WEEK_PLAN).flatMap(d => d.items)) for (const n of i.vary ?? []) assert.ok(groupOf(n), n);
   console.log('varying plan tests passed');
 }
+
+// food log
+{
+  const { parseFood, fromUSDA, fromOFF, pickPortion, portionMacros, foodTotals, restKcal, merge } = await import('./logic.js');
+  assert.deepEqual(parseFood('2 eggs'), { qty: 2, unit: null, query: 'eggs' });
+  assert.deepEqual(parseFood('8 oz steak'), { qty: 8, unit: 'oz', query: 'steak' });
+  assert.deepEqual(parseFood('200g rice'), { qty: 200, unit: 'g', query: 'rice' });
+  assert.deepEqual(parseFood('1.5 cups of milk'), { qty: 1.5, unit: 'cup', query: 'milk' });
+  assert.deepEqual(parseFood('2 grapes'), { qty: 2, unit: null, query: 'grapes' });
+  assert.deepEqual(parseFood(' big mac '), { qty: null, unit: null, query: 'big mac' });
+  const egg = fromUSDA({ description: 'Egg, scrambled', foodNutrients: [[1008, 182], [1003, 11.61], [1005, 0.9], [1004, 14.64]].map(([nutrientId, value]) => ({ nutrientId, value })),
+    foodMeasures: [{ disseminationText: 'Quantity not specified', gramWeight: 110 }, { disseminationText: '1 cup', gramWeight: 135 }, { disseminationText: '1 egg', gramWeight: 55 }] });
+  const macros = text => { const { i, qty } = pickPortion(egg.portions, parseFood(text)); return portionMacros(egg.per100, qty * egg.portions[i].grams).kcal; };
+  assert.equal(macros('2 eggs'), 200); assert.equal(macros('eggs'), 200); assert.equal(macros('1 cup eggs'), 246); assert.equal(macros('100 g eggs'), 182); assert.equal(macros('4 oz eggs'), 206);
+  const bar = fromUSDA({ description: 'BAR', brandName: 'X', servingSize: 60, householdServingFullText: '1 BAR', foodNutrients: [{ nutrientId: 1003, value: 30 }] });
+  assert.equal(bar.per100.kcal, 120); assert.equal(bar.portions[0].label, 'serving (1 bar)'); // calories missing: worked out from macros
+  assert.equal(fromOFF({ product_name: 'No numbers', nutriments: null }), null);
+  const off = fromOFF({ product_name: 'Yogurt', brands: ['xx:chobani'], nutriments: { 'energy-kcal_100g': 74, proteins_100g: 8 } });
+  assert.equal(off.brand, 'chobani'); assert.deepEqual(pickPortion(off.portions, parseFood('yogurt')), { i: 0, qty: 100 });
+  const f = (id, date, kcal) => ({ id, date, kcal, protein: 10 });
+  assert.deepEqual(foodTotals([f('a', '2026-12-27', 100), f('b', '2026-12-28', 50)], '2026-12-27', '2026-12-28'), { kcal: 150, protein: 20, carbs: 0, fat: 0 });
+  assert.equal(foodTotals([f('a', '2026-12-27', 100)], '2026-12-28').kcal, 0); assert.equal(restKcal(199.6), 2000);
+  const side = food => ({ metrics: [], entries: [], deleted: [], food });
+  assert.deepEqual(merge(side([f('a', '2026-12-27', 1)]), side([f('b', '2026-12-27', 2)])).food.map(x => x.id).sort(), ['a', 'b']); // both devices' food survives a sync
+  assert.deepEqual(merge(side([f('a', '2026-12-27', 1)]), { metrics: [], entries: [], deleted: [] }).food.length, 1);
+  console.log('food tests passed');
+}

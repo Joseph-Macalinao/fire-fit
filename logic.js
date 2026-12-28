@@ -59,7 +59,7 @@ export function merge(a, b) {
     }
     return [...byId.values()];
   };
-  return { metrics: live, entries: union('entries').filter(e => ids.has(e.metricId)), workouts: union('workouts'), cardio: union('cardio'), liftGoals: union('liftGoals'), shin: union('shin'), daily: union('daily'),
+  return { metrics: live, entries: union('entries').filter(e => ids.has(e.metricId)), workouts: union('workouts'), cardio: union('cardio'), liftGoals: union('liftGoals'), shin: union('shin'), daily: union('daily'), food: union('food'),
     settings: (b.settings?.updated || 0) > (a.settings?.updated || 0) ? b.settings : a.settings ?? b.settings, deleted };
 }
 
@@ -417,3 +417,44 @@ export function caffeineCheck(day, bedtime = '23:00') {
   }
   return notes;
 }
+
+// ---------- food ----------
+// "2 eggs" -> 2 × eggs; "8 oz steak", "200g rice" and "1.5 cups of milk" also carry a unit.
+export function parseFood(text) {
+  const [, qty, unit, rest] = String(text).trim().match(/^(?:(\d*\.?\d+)\s*(?:(g|grams?|oz|ounces?|cups?|slices?|tbsp|tablespoons?|tsp|teaspoons?)\s+(?:of\s+)?)?)?(.*)$/i);
+  const u = unit?.toLowerCase().replace(/s$/, '');
+  return { qty: Number(qty) > 0 ? Number(qty) : null, unit: { gram: 'g', ounce: 'oz', tbsp: 'tablespoon', tsp: 'teaspoon' }[u] ?? u ?? null, query: rest.trim() };
+}
+const WEIGHTS = [{ label: 'g', grams: 1 }, { label: 'oz', grams: 28.35 }];
+const num = v => Number.isFinite(Number(v)) && v != null ? Math.max(0, Number(v)) : null;
+const food100 = (kcal, protein, carbs, fat) => {
+  const [p, c, f] = [protein, carbs, fat].map(v => num(v) ?? 0);
+  return { kcal: num(kcal) ?? p * 4 + c * 4 + f * 9, protein: p, carbs: c, fat: f };
+};
+// Both sources give nutrients per 100 g (or 100 ml).
+export function fromUSDA(x) {
+  const n = Object.fromEntries((x.foodNutrients ?? []).map(i => [i.nutrientId, i.value])), size = num(x.servingSize);
+  const portions = (x.foodMeasures ?? []).filter(m => m.gramWeight > 0)
+    .map(m => ({ label: /not specified/i.test(m.disseminationText) ? 'typical serving' : m.disseminationText, grams: m.gramWeight }));
+  if (size) portions.push({ label: `serving${x.householdServingFullText ? ` (${x.householdServingFullText.toLowerCase()})` : ''}`, grams: size });
+  return { name: x.description, brand: x.brandName || x.brandOwner || '', per100: food100(n[1008], n[1003], n[1005], n[1004]), portions: [...portions, ...WEIGHTS] };
+}
+export function fromOFF(x) {
+  const n = x.nutriments ?? {}, size = num(x.serving_quantity);
+  if (!x.product_name || num(n['energy-kcal_100g']) == null) return null;
+  return { name: x.product_name, brand: [x.brands ?? []].flat().join(', ').replace(/\bxx:/g, ''), per100: food100(n['energy-kcal_100g'], n.proteins_100g, n.carbohydrates_100g, n.fat_100g),
+    portions: [...(size > 1 ? [{ label: 'serving', grams: size }] : []), ...WEIGHTS] };
+}
+// Which portion the typed text most likely means: its unit, then "1 egg" for "2 eggs", then a typical serving.
+export function pickPortion(portions, { qty, unit, query }) {
+  const find = f => portions.findIndex(f), stem = norm(query).split(/\s+/).at(-1).replace(/s$/, '');
+  const tries = [unit && (p => /^(g|oz)$/.test(unit) ? p.label === unit : p.label.toLowerCase().includes(unit)), qty && stem && (p => p.label.toLowerCase().includes(stem)),
+    p => /^(typical )?serving/.test(p.label), p => /^1 /.test(p.label)].filter(Boolean);
+  for (const t of tries) { const i = find(t); if (i >= 0) return { i, qty: qty ?? 1 }; }
+  return { i: find(p => p.label === 'g'), qty: 100 };
+}
+export const portionMacros = (per100, grams) => Object.fromEntries(Object.entries(per100).map(([k, v]) => [k, Math.round(v * grams / 100)]));
+export const foodTotals = (food, from, to = from) => food.filter(f => f.date >= from && f.date <= to)
+  .reduce((t, f) => { for (const k of Object.keys(t)) t[k] += f[k] || 0; return t; }, { kcal: 0, protein: 0, carbs: 0, fat: 0 });
+// shortcut: about 10 kcal per lb a day at rest, low on purpose; use height, age and sex if the app ever asks for them
+export const restKcal = lb => Math.round(lb) * 10;
