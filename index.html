@@ -21,7 +21,7 @@
   button { cursor:pointer; }
   :focus-visible { outline:2px solid #ff8a3d; outline-offset:2px; }
 
-  header { max-width:960px; margin:0 auto; padding:22px 18px 6px; display:flex; align-items:center; justify-content:space-between; gap:12px; }
+  header { max-width:1600px; margin:0 auto; padding:22px 18px 6px; display:flex; align-items:center; justify-content:space-between; gap:12px; }
   .brand { display:flex; align-items:center; gap:12px; }
   .logo { width:48px; height:48px; filter:drop-shadow(0 4px 14px rgba(236,76,44,.55)); }
   h1 { margin:0; font-size:1.35rem; letter-spacing:.14em; font-weight:800; }
@@ -32,7 +32,9 @@
   .pill.syncing .dot { background:#ff8a3d; animation:pulse 1s infinite; }
   @keyframes pulse { 50% { opacity:.3; } }
 
-  main { max-width:960px; margin:0 auto; padding:12px 18px 120px; }
+  main { max-width:1600px; margin:0 auto; padding:12px 18px 120px; display:grid; gap:18px; align-items:start; }
+  .col { min-width:0; scroll-margin-top:10px; }
+  @media (min-width:1000px) { main { grid-template-columns:1.2fr 1fr 1fr; } nav.tabs { display:none; } }
   .hero { display:flex; align-items:center; gap:22px; padding:12px; border-radius:16px; margin-bottom:10px;
     background:linear-gradient(160deg,#211613,#17171a 60%); border:1px solid #3a241c; }
   .ring { width:112px; height:112px; flex:none; position:relative; }
@@ -93,9 +95,8 @@
   input[type=number] { -moz-appearance:textfield; appearance:textfield; }
   input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer-spin-button { -webkit-appearance:none; margin:0; }
 
-  .tabs { max-width:960px; margin:8px auto 0; padding:0 18px; display:flex; gap:6px; }
-  .tabs button { flex:1; max-width:160px; border:1px solid var(--line); background:var(--card); color:var(--muted); border-radius:12px; padding:10px 12px; font-weight:600; font-size:.9rem; }
-  .tabs button[aria-selected=true] { background:var(--fire); border-color:transparent; color:#fff; box-shadow:0 6px 18px rgba(236,76,44,.35); }
+  .tabs { margin:8px 0 0; padding:0 18px; display:flex; gap:6px; }
+  .tabs a { flex:1; text-align:center; text-decoration:none; border:1px solid var(--line); background:var(--card); color:var(--muted); border-radius:12px; padding:10px 12px; font-weight:600; font-size:.9rem; }
   .page-head { display:flex; justify-content:space-between; align-items:flex-end; gap:12px; flex-wrap:wrap; margin:6px 0 16px; }
   .page-head h2 { margin:2px 0 0; font-size:1.5rem; }
   .page-head p { margin:2px 0 0; color:var(--muted); font-size:.88rem; }
@@ -289,14 +290,14 @@
   <button id="syncBtn" class="pill off"><span class="dot"></span><span id="syncText">Set up sync</span></button>
 </header>
 
-<nav class="tabs" role="tablist">
-  <button role="tab" data-tab="dash" aria-selected="true">Dashboard</button>
-  <button role="tab" data-tab="workouts" aria-selected="false">Workouts</button>
-  <button role="tab" data-tab="cardio" aria-selected="false">Cardio</button>
+<nav class="tabs" aria-label="Jump to">
+  <a href="#dash">Dashboard</a>
+  <a href="#workouts">Workouts</a>
+  <a href="#cardio">Cardio</a>
 </nav>
 
 <main>
-<div data-page="dash">
+<div class="col" id="dash">
   <section class="panel today">
     <div class="start-head">
       <div><div class="eyebrow" id="todayEyebrow"></div><h2 id="todayTitle"></h2></div>
@@ -379,7 +380,7 @@
   </div>
 </div>
 
-<div data-page="workouts" hidden>
+<div class="col" id="workouts">
   <div class="page-head">
     <div><div class="eyebrow">History</div><h2>Past workouts</h2><p id="histSub"></p></div>
     <button class="btn primary" id="histLog">+ Log a workout</button>
@@ -391,7 +392,7 @@
   <div id="history"></div>
 </div>
 
-<div data-page="cardio" hidden>
+<div class="col" id="cardio">
   <div class="page-head">
     <div><div class="eyebrow">Conditioning</div><h2>Cardio</h2><p>Every session counts toward your weekly Conditioning target.</p></div>
     <button class="btn primary" id="cardioLog">+ Log cardio</button>
@@ -533,7 +534,7 @@
 </dialog>
 
 <script type="module">
-import { parseValue, formatValue, progress, trend, merge, GROUPS, groupOf, weekStart, recommend, suggestSession, parseDuration, pace, cardioWeeks, exerciseSeries, sinceStart, advise, outlook, summarizeSets, setsText, WEEK_PLAN, planFor, shinStatus, caffeineCheck, PROTEIN, estimateKcal, periodStats, planSlot, muscleStatus, MUSCLES } from './logic.js?v=2';
+import { parseValue, formatValue, progress, trend, merge, GROUPS, groupOf, weekStart, recommend, suggestSession, parseDuration, pace, cardioWeeks, exerciseSeries, sinceStart, advise, outlook, summarizeSets, setsText, WEEK_PLAN, planFor, shinStatus, caffeineCheck, PROTEIN, estimateKcal, periodStats, planSlot, varyDay, muscleStatus, MUSCLES } from './logic.js?v=3';
 import { howTo, figureSVG, alternatives, vitruvianSVG } from './technique.js?v=2';
 // Raise both v= numbers when those files change, or browsers may pair this page with an old cached copy and break.
 
@@ -1088,7 +1089,7 @@ $('cardioLog').onclick = () => openCardio();
 $('histLog').onclick = () => openWorkout([]);
 
 // ---------- plan: today ----------
-const PLAN_REPS = new Map(Object.values(WEEK_PLAN).flatMap(d => d.items).filter(i => i.kind === 'lift').map(i => [i.name.toLowerCase(), i.reps]));
+const PLAN_REPS = new Map(Object.values(WEEK_PLAN).flatMap(d => d.items).filter(i => i.kind === 'lift').flatMap(i => [i.name, ...(i.vary ?? [])].map(n => [n.toLowerCase(), i.reps])));
 const planReps = name => PLAN_REPS.get(String(name).trim().toLowerCase()) ?? null;
 const shinNow = () => shinStatus(data.shin, today());
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -1099,22 +1100,36 @@ const shiftDate = (d, n) => { const x = new Date(d + 'T12:00'); x.setDate(x.getD
 
 function planDay(date) {
   const slot = planSlot(date, today(), data.settings, new Set([...data.workouts, ...data.cardio].map(x => x.date)));
-  const p = { ...planFor(date, data.settings, shinNow(), slot), movedFrom: slot.movedFrom, missed: slot.missed };
-  const day = data.daily.find(x => x.id === 'day-' + date)?.swaps ?? {}, always = data.settings.swaps ?? {};
+  const rec = data.daily.find(x => x.id === 'day-' + date), day = rec?.swaps ?? {}, always = data.settings.swaps ?? {};
+  const shin = shinNow(), base = planFor(date, data.settings, shin, slot), swaps = { ...always, ...day };
+  // days ahead are planned as if the days before them went to plan
+  const workouts = [...data.workouts], cardio = [...data.cardio];
+  for (let d = today(); d < date; d = shiftDate(d, 1)) if (![...data.workouts, ...data.cardio].some(x => x.date === d)) {
+    const items = planDay(d).items.filter(it => !it.optional);
+    workouts.push({ date: d, exercises: items.filter(it => it.kind === 'lift') });
+    cardio.push(...items.filter(it => it.kind === 'cardio').map(it => ({ date: d, type: it.type, seconds: it.minutes * 60 })));
+  }
+  const taken = [...base.items, { key: 'focus' }].map(it => swaps[it.key]).filter(Boolean);
+  const p = { ...varyDay(base, date, workouts, cardio, { avoid: data.settings.avoid, taken, shinPain: shin.latest?.pain > 0 }), movedFrom: slot.movedFrom, missed: slot.missed };
   p.items = p.items.map(it => {
-    const to = day[it.key] ?? always[it.key];
-    return it.kind === 'lift' && to && !same(to, it.name) ? { ...it, name: to, group: groupOf(to) ?? it.group, swappedFrom: it.name, startWeight: undefined } : it;
+    const to = swaps[it.key], from = (day[it.key] ? rec.swapFrom?.[it.key] : data.settings.swapFrom?.[it.key]) ?? it.name;
+    return it.kind === 'lift' && to && !same(to, it.name) ? { ...it, name: to, group: groupOf(to) ?? it.group, swappedFrom: same(to, from) ? undefined : from, startWeight: undefined, why: undefined } : it;
   });
   return p;
 }
 function swapItem(it, date, to, always) {
   const d = dayRec(date), orig = it.swappedFrom ?? it.name;
-  d.swaps = { ...d.swaps, [it.key]: to };
+  d.swaps = { ...d.swaps, [it.key]: to }; d.swapFrom = { ...d.swapFrom, [it.key]: orig };
   if (always) {
     const sw = { ...data.settings.swaps };
     if (same(to, orig)) delete sw[it.key]; else sw[it.key] = to;
+    // ruled out everywhere, or the varying plan would bring it back in another slot
+    data.settings.avoid = [...(data.settings.avoid ?? []).filter(n => !same(n, to) && !same(n, orig)), ...(same(to, orig) ? [] : [orig])];
+    data.settings.swapFrom = { ...data.settings.swapFrom, [it.key]: orig };
     data.settings.swaps = sw; data.settings.updated = Date.now();
   }
+  // back to the plan's own pick: drop the swap so its sets and starting weight return
+  if (same(to, orig) && !data.settings.swaps?.[it.key]) delete d.swaps[it.key];
   // already logged today under the old name: rename it so the checkmark carries over
   for (const w of data.workouts.filter(w => w.date === date)) for (const x of w.exercises)
     if (same(x.name, it.name)) { x.name = to; x.group = groupOf(to) ?? x.group; w.updated = Date.now(); }
@@ -1218,7 +1233,7 @@ function renderToday() {
     const w = it.kind === 'lift' ? tryWeight(it, viewDate) : null;
     const detail = it.kind === 'cardio' ? esc(it.label ?? `${it.minutes} min`) : `${esc(it.label ?? `${it.sets} × ${it.reps}`)}${w ? ` · <em>try ${esc(w)} lb</em>` : ''}`;
     return `<div class="titem"><label class="tcheck"><input type="checkbox" data-i="${i}" aria-label="Done: ${esc(it.name)}" ${itemDone(it, viewDate) ? 'checked' : ''}><span class="tbox" aria-hidden="true"></span></label>
-      <button type="button" class="tinfo" data-how="${esc(it.name)}" data-n="${i}"><span><b>${esc(it.name)}</b><small>${detail}${it.swappedFrom ? ` · swapped for ${esc(it.swappedFrom)}` : ''}</small></span><i>${it.kind === 'lift' ? 'How to / swap ›' : 'How to ›'}</i></button></div>`;
+      <button type="button" class="tinfo" data-how="${esc(it.name)}" data-n="${i}"><span><b>${esc(it.name)}</b><small>${detail}${it.swappedFrom ? ` · swapped for ${esc(it.swappedFrom)}` : ''}${it.why ? `<br>${esc(it.why)}` : ''}</small></span><i>${it.kind === 'lift' ? 'How to / swap ›' : 'How to ›'}</i></button></div>`;
   }).join('') : extras.length ? '' : `<div class="empty">${p.skipped ? 'Rest day on a 4-day week.' : 'Rest day. Recover and sleep well.'}</div>`;
   $('todayItems').querySelectorAll('[data-how]').forEach(b => b.onclick = () => openHow(b.dataset.how, p.items[+b.dataset.n], viewDate));
   $('todayItems').querySelectorAll('[data-i]').forEach(cb => cb.onchange = () => setItem(p.items[+cb.dataset.i], viewDate, cb.checked));
@@ -1352,18 +1367,6 @@ function applyPlanOnce() {
   $('baseDlg').querySelector('.hint').textContent = 'Your plan is loaded. Enter your starting numbers (body weight, mile time, push-ups, pull-ups). Leave the body weight goal blank and it\u2019s set to the 12-week target: 12 lb under your start.';
 }
 
-// ---------- tabs ----------
-const FAB = { dash: ['+ LOG', () => openLog()], workouts: ['+ WORKOUT', () => openWorkout([])], cardio: ['+ CARDIO', () => openCardio()] };
-function showTab(name) {
-  if (!FAB[name]) name = 'dash';
-  document.querySelectorAll('[data-page]').forEach(p => p.hidden = p.dataset.page !== name);
-  document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === name));
-  $('fab').textContent = FAB[name][0];
-  render(); // charts measure their width, so draw once the page is visible
-}
-document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { location.hash = b.dataset.tab; });
-addEventListener('hashchange', () => { showTab(location.hash.slice(1)); scrollTo(0, 0); });
-
 // ---------- dialogs ----------
 document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
 
@@ -1379,7 +1382,7 @@ function openLog(metricId) {
   updateHint(); $('logDlg').showModal(); $('logValue').focus();
 }
 $('logMetric').onchange = updateHint;
-$('fab').onclick = () => (FAB[location.hash.slice(1)] ?? FAB.dash)[1]();
+$('fab').onclick = () => openLog();
 $('logForm').onsubmit = ev => {
   ev.preventDefault();
   const m = metricById($('logMetric').value), v = parseValue($('logValue').value, m?.time);
@@ -1503,7 +1506,7 @@ addEventListener('online', sync);
 let resizeTimer, lastWidth = innerWidth;
 addEventListener('resize', () => { if (innerWidth === lastWidth) return; lastWidth = innerWidth; clearTimeout(resizeTimer); resizeTimer = setTimeout(render, 150); });
 document.querySelectorAll('details.fold').forEach(d => d.ontoggle = () => { if (d.open) render(); }); // charts need a visible width
-showTab(location.hash.slice(1));
+render();
 // apply the plan after the first sync so a second device sees it was already applied
 sync().then(applyPlanOnce);
 </script>

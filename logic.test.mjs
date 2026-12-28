@@ -316,3 +316,40 @@ console.log('plan / shin / caffeine tests passed');
   const svg = vitruvianSVG(muscleStatus([], [], '2026-12-28')); assert.ok(!/undefined|NaN/.test(svg)); assert.equal(Object.keys(MUSCLES).length, 13);
   console.log('muscle tests passed');
 }
+
+// the plan varies with what was logged
+{
+  const { varyDay, planFor, WEEK_PLAN, groupOf } = await import('./logic.js');
+  const { howTo } = await import('./technique.js');
+  const st = { planStart: '2026-12-21', days: 5 }, D = '2027-01-04';
+  const day = (ws, cs = [], opts) => varyDay(planFor(D, st), D, ws, cs, opts).items, names = its => its.map(i => i.name);
+  const wo = (date, ...xs) => ({ date, exercises: xs.map(([name, sets]) => ({ name, group: groupOf(name), sets })) });
+  assert.equal(day([])[0].name, 'Back squat'); assert.equal(day([])[1].startWeight, 185);
+  const after = day([wo('2026-12-28', ['Back squat', 4], ['Bench press', 4])]);
+  assert.equal(after[0].name, 'Front squat'); assert.equal(after[1].name, 'Incline DB press'); assert.equal(after[1].startWeight, undefined);
+  const older = [wo('2026-12-21', ['Front squat', 4]), wo('2026-12-28', ['Back squat', 4])];
+  assert.equal(day(older)[0].name, 'Leg press'); // front squat was more recent than leg press
+  assert.equal(day([wo('2026-12-21', ['Back squat', 4])])[0].name, 'Back squat'); // main lift comes back after 10 days
+  const tired = day([wo('2027-01-03', ['Leg extension', 8])]); // quads need rest: no squat pattern at all
+  assert.match(tired[0].why, /^Instead of back squat/); assert.ok(!names(tired).some(n => /squat|leg press|leg ext/i.test(n)));
+  assert.deepEqual(day([wo(D, ['Back squat', 9])]), day([])); // logging today's workout doesn't change today's plan
+  assert.ok(!names(day([], [], { avoid: ['Back squat'], taken: ['Dips'] })).includes('Back squat'));
+  assert.equal(day([], [{ date: '2027-01-02', type: 'Bike', seconds: 600 }]).at(-1).type, 'Rower');
+  assert.ok(!names(day([], [], { shinPain: true })).includes('Calf raises'));
+  assert.deepEqual(varyDay(planFor('2026-12-21', st), '2026-12-21', [], []), planFor('2026-12-21', st)); // earlier days stay as they were
+  // six simulated weeks: no repeats inside a day, everything real, and weeks differ
+  const ws = [], cs = [], weeks = [];
+  for (let n = 0; n < 42; n++) {
+    const date = new Date(Date.UTC(2026, 11, 28 + n, 12)).toISOString().slice(0, 10), p = varyDay(planFor(date, st), date, ws, cs);
+    const lifts = p.items.filter(i => i.kind === 'lift');
+    assert.equal(new Set(names(lifts)).size, lifts.length, date);
+    for (const i of lifts) { assert.ok(groupOf(i.name), i.name); assert.ok(howTo(i.name).fig, i.name); assert.ok(i.sets && i.reps); }
+    if (n % 7 === 0) weeks.push([]); weeks.at(-1).push(...names(p.items));
+    if (lifts.length) ws.push({ date, exercises: lifts });
+    for (const i of p.items.filter(i => i.kind === 'cardio')) cs.push({ date, type: i.type, seconds: i.minutes * 60 });
+  }
+  for (let i = 1; i < 6; i++) assert.notDeepEqual(weeks[i], weeks[i - 1]);
+  if (process.env.SHOW) console.log(weeks.map(w => w.join(', ')).join('\n'));
+  for (const i of Object.values(WEEK_PLAN).flatMap(d => d.items)) for (const n of i.vary ?? []) assert.ok(groupOf(n), n);
+  console.log('varying plan tests passed');
+}

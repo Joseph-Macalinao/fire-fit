@@ -276,18 +276,18 @@ export const setsText = x => x.setList?.length
 const L = (key, name, group, sets, reps, extra = {}) => ({ key, kind: 'lift', name, group, sets, reps, ...extra });
 const C = (key, name, type, style, minutes, extra = {}) => ({ key, kind: 'cardio', name, type, style, minutes, ...extra });
 export const WEEK_PLAN = {
-  1: { title: 'Full Body A', items: [L('squat', 'Back squat', 'legs', 4, '8'), L('bench', 'Bench press', 'push', 4, '8', { startWeight: 185 }),
-    L('row', 'Row', 'pull', 4, '10'), L('farmerA', 'Farmer carry', 'carry', 4, 'trip', { label: '4 trips' }),
+  1: { title: 'Full Body A', items: [L('squat', 'Back squat', 'legs', 4, '8', { vary: ['Front squat', 'Leg press', 'Bulgarian split squat', 'Goblet squat'] }), L('bench', 'Bench press', 'push', 4, '8', { startWeight: 185, vary: ['Incline DB press', 'DB bench press', 'Incline bench press'] }),
+    L('row', 'Row', 'pull', 4, '10', { vary: ['DB row', 'Barbell row', 'Seated cable row'] }), L('farmerA', 'Farmer carry', 'carry', 4, 'trip', { label: '4 trips', vary: ['Suitcase carry', 'Front rack carry', 'Sandbag carry'] }),
     C('finA', 'Bike or rower', 'Bike', 'Steady', 15, { label: 'After lifting: 15 min steady, breathing hard but in control' })] },
   2: { title: 'Easy cardio', fiveDayOnly: true, items: [C('easy', 'Bike or rower', 'Bike', 'Easy', 40, { label: '40 min, able to talk in full sentences' })] },
-  3: { title: 'Full Body B', items: [L('rdl', 'Romanian deadlift', 'hinge', 4, '8'), L('ohp', 'Overhead press', 'push', 4, '8'),
-    L('apu', 'Assisted pull-up', 'pull', 4, '6'), L('hang', 'Dead hang', 'carry', 3, 'max hold', { label: '3 sets, hold as long as you can' }),
-    L('plank', 'Plank', 'core', 3, '60 sec'),
+  3: { title: 'Full Body B', items: [L('rdl', 'Romanian deadlift', 'hinge', 4, '8', { vary: ['Trap bar deadlift', 'Hip thrust', 'Deadlift'] }), L('ohp', 'Overhead press', 'push', 4, '8', { vary: ['DB shoulder press', 'Landmine press', 'Push press'] }),
+    L('apu', 'Assisted pull-up', 'pull', 4, '6', { vary: ['Lat pulldown', 'Inverted row'] }), L('hang', 'Dead hang', 'carry', 3, 'max hold', { label: '3 sets, hold as long as you can', vary: ['Plate pinch'] }),
+    L('plank', 'Plank', 'core', 3, '60 sec', { vary: ['Side plank', 'Dead bug'] }),
     C('finB', 'Bike or rower intervals', 'Bike', 'Intervals', 12, { hard: true, label: 'After lifting: 1 min hard, 1 min easy × 6 rounds' })] },
   4: { title: 'Rest or walk', rest: true, items: [C('walk', 'Walk (optional)', 'Walk', 'Easy', 30, { optional: true })] },
   5: { title: 'Firefighter circuit', circuit: true, items: [L('sled', 'Sled push', 'cardio', 4, '1 length', { label: 'Push or drag', alt: 'Rower intervals' }),
-    L('farmerF', 'Farmer carry', 'carry', 4, '1 trip'), L('facepull', 'Face pulls', 'pull', 4, '12'),
-    L('kbdl', 'Kettlebell deadlift', 'hinge', 4, '12'), L('pushup', 'Push-ups', 'push', 4, '15'),
+    L('farmerF', 'Farmer carry', 'carry', 4, '1 trip', { vary: ['Sandbag carry', 'Suitcase carry'] }), L('facepull', 'Face pulls', 'pull', 4, '12', { vary: ['Rear delt fly'] }),
+    L('kbdl', 'Kettlebell deadlift', 'hinge', 4, '12', { vary: ['Kettlebell swing', 'Glute bridge', 'Hamstring curl'] }), L('pushup', 'Push-ups', 'push', 4, '15'),
     C('finF', 'Bike or rower', 'Bike', 'Steady', 10, { label: 'After the circuit: 10 min steady' })] },
   6: { title: 'Hard cardio', hard: true, items: [C('hard', 'Bike or rower intervals', 'Bike', 'Intervals', 24, { hard: true })] },
   0: { title: 'Rest', rest: true, items: [] },
@@ -324,6 +324,52 @@ export function planFor(dateStr, settings, shin, { day, week } = { day: weekday(
     if (swap) Object.assign(p.items[0], { name: 'Rower intervals', label: !settings.sled ? 'Rower in place of sled (no sled)' : 'Rower in place of sled (shins hurt)', reps: '1 min' });
   }
   return p;
+}
+
+// ---------- varying the plan ----------
+const LOW_IMPACT = ['Bike', 'Rower', 'Assault bike']; // kind to shins
+const FOCUS = { chest: ['DB bench press', 'Incline DB press'], shoulders: ['Lateral raises', 'DB shoulder press'], biceps: ['Bicep curls', 'Hammer curls'], triceps: ['Tricep pushdown', 'Skull crushers'],
+  abs: ['Cable crunch', 'Hanging knee raise', 'Pallof press'], lats: ['Lat pulldown', 'Seated cable row'], lowerback: ['Back extension'], glutes: ['Hip thrust', 'Glute bridge'],
+  quads: ['Leg extension', 'Goblet squat'], hamstrings: ['Hamstring curl'], calves: ['Calf raises'] };
+// Fits a plan day to what was logged before it (today's own log is ignored so the plan can't change mid-workout):
+// the main lift, unless it was done in the last 10 days, then the version done longest ago; nothing that hits a muscle
+// that needs rest; one extra exercise for the least-worked muscle; and the cardio machine used longest ago.
+// `avoid` = exercises ruled out, `taken` = exercises already chosen through a swap.
+export function varyDay(p, date, workouts, cardio, { avoid = [], taken = [], shinPain = false } = {}) {
+  if (date < SHIFT_FROM) return p;
+  const ws = workouts.filter(w => w.date < date), cs = cardio.filter(c => c.date < date), status = muscleStatus(ws, cs, date);
+  const lastDone = {};
+  const saw = (name, d) => { if (!(lastDone[norm(name)] > d)) lastDone[norm(name)] = d; };
+  for (const w of ws) for (const x of w.exercises) saw(x.name, w.date);
+  for (const c of cs) saw(c.type, c.date);
+  const oldest = names => [...names].sort((a, b) => (lastDone[norm(a)] ?? '').localeCompare(lastDone[norm(b)] ?? ''))[0];
+  const mains = name => worked(name, groupOf(name))[0].split(' ').filter(Boolean);
+  const used = new Set([...avoid, ...taken].map(norm)), covered = new Set(taken.flatMap(mains)), free = name => !used.has(norm(name));
+  const choose = (it, name, extra) => { used.add(norm(name)); mains(name).forEach(m => covered.add(m));
+    return name === it.name ? { ...it, ...extra } : { ...it, name, group: groupOf(name) ?? it.group, startWeight: undefined, ...extra }; };
+  const focus = (it, why) => {
+    const ms = Object.keys(FOCUS).filter(m => status[m].status !== 'rest' && !covered.has(m) && !(m === 'calves' && shinPain) && FOCUS[m].some(free))
+      .sort((a, b) => status[a].sets - status[b].sets).slice(0, 3); // three least worked, then whichever exercise is most overdue
+    const name = oldest(ms.map(m => oldest(FOCUS[m].filter(free)))), m = ms.find(m => FOCUS[m].includes(name));
+    return m && choose(it, name, { sets: 3, reps: '12', label: undefined, why: why ?? `Extra for ${MUSCLES[m].toLowerCase()}: not worked much lately` });
+  };
+  const planned = p.items.map(it => {
+    if (it.kind !== 'lift') return it;
+    const pool = [it.name, ...(it.vary ?? [])].filter(free), rested = pool.filter(n => !mains(n).some(m => status[m].status === 'rest'));
+    if (rested.length) return choose(it, rested[0] === it.name && !(lastDone[norm(it.name)] >= shift(date, -10)) ? it.name : oldest(rested.length > 1 ? rested.filter(n => n !== it.name) : rested));
+    return { ...it, blocked: true };
+  });
+  // extras go last so they fill whatever the main lifts leave uncovered
+  const items = planned.map(({ blocked, ...it }) => blocked ? focus(it, `Instead of ${it.name.toLowerCase()}, which needs a break`) : it).filter(Boolean);
+  if (items.some(it => it.kind === 'lift')) {
+    const extra = focus({ key: 'focus', kind: 'lift' });
+    if (extra) items.splice(items.findLastIndex(it => it.kind === 'lift') + 1, 0, extra);
+  }
+  return { ...p, items: items.map(it => {
+    if (it.kind !== 'cardio' || it.type !== 'Bike') return it;
+    const type = oldest(LOW_IMPACT);
+    return { ...it, type, name: it.style === 'Intervals' ? `${type} intervals` : type };
+  }) };
 }
 
 // ---------- shins ----------
