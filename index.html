@@ -337,7 +337,7 @@
   <section class="panel">
     <div class="eyebrow">Stats</div>
     <table class="stats" id="stats"></table>
-    <p class="hint">Burned is a low estimate, and today counts up to now. Eaten vs burned only uses days with food logged.</p>
+    <p class="hint">Being alive uses the Mifflin-St Jeor equation; today counts up to now. Eaten vs burned only uses days with food logged.</p>
   </section>
 
   <section class="panel">
@@ -616,11 +616,11 @@
 </dialog>
 
 <script type="module">
-import { parseValue, formatValue, progress, trend, merge, GROUPS, groupOf, weekStart, energyBalance, buildCircuit, swapMove, circuitText, recommend, suggestSession, parseDuration, pace, cardioWeeks, exerciseSeries, sinceStart, advise, outlook, summarizeSets, setsText, WEEK_PLAN, planFor, shinStatus, caffeineCheck, PROTEIN, periodStats, planSlot, varyDay, muscleStatus, MUSCLES, parseFood, fromUSDA, fromOFF, pickPortion, portionMacros, foodTotals } from './logic.js?v=11';
-import { estimateKcal, exerciseKcal, moveOf, aliveKcal, parseHeight, entryOf, toField, toSaved, fitReps } from './calories.js?v=6';
+import { parseValue, formatValue, progress, trend, merge, GROUPS, groupOf, weekStart, energyBalance, buildCircuit, swapMove, circuitText, recommend, suggestSession, parseDuration, pace, cardioWeeks, exerciseSeries, sinceStart, advise, outlook, summarizeSets, setsText, WEEK_PLAN, planFor, shinStatus, caffeineCheck, PROTEIN, periodStats, planSlot, varyDay, muscleStatus, MUSCLES, parseFood, fromUSDA, fromOFF, pickPortion, portionMacros, foodTotals } from './logic.js?v=12';
+import { estimateKcal, exerciseKcal, moveOf, restKcal, parseHeight, entryOf, toField, toSaved, fitReps } from './calories.js?v=7';
 import { EXERCISES, closestExercise, suggestExercises } from './exercises.js?v=1';
 import { parseFoods, buildIndex, searchFoods, findFoods } from './foodsearch.js?v=1';
-import { howTo, figureSVG, alternatives, vitruvianSVG } from './technique.js?v=8';
+import { howTo, figureSVG, alternatives, vitruvianSVG } from './technique.js?v=9';
 // Raise a file's v= number when it changes, or browsers may pair this page with an old cached copy and break.
 
 const KEY = 'fireFitTracker', TOKEN_KEY = 'fireFitToken', GIST_KEY = 'fireFitGist';
@@ -1460,7 +1460,7 @@ function renderMuscles() {
 function renderStats() {
   const now = new Date(), clock = { today: today(), part: (now.getHours() * 60 + now.getMinutes()) / 1440 };
   const workoutOn = d => periodStats(data.workouts, data.cardio, d, d, workoutKcal, cardioKcal).kcal;
-  const mon = weekStart(viewDate), stats = (from, to) => ({ ...energyBalance(data.food, from, to, clock, d => aliveKcal(weightOn(d), bodyInfo(), d), workoutOn), ...periodStats(data.workouts, data.cardio, from, to, workoutKcal, cardioKcal), eaten: Math.round(foodTotals(data.food, from, to).kcal) });
+  const mon = weekStart(viewDate), stats = (from, to) => ({ ...energyBalance(data.food, from, to, clock, d => restKcal(weightOn(d), bodyInfo(), d), workoutOn), ...periodStats(data.workouts, data.cardio, from, to, workoutKcal, cardioKcal), eaten: Math.round(foodTotals(data.food, from, to).kcal) });
   const cols = [[viewDate === today() ? 'Today' : longDate(viewDate), stats(viewDate, viewDate)],
     [mon === weekStart(today()) ? 'This week' : 'That week', stats(mon, shiftDate(mon, 6))], ['Week before', stats(shiftDate(mon, -7), shiftDate(mon, -1))]];
   const rows = [['Lifting workouts', s => s.workouts], ['Sets', s => s.sets], ['Cardio sessions', s => s.sessions], ['Cardio minutes', s => Math.round(s.minutes)],
@@ -1521,7 +1521,7 @@ const FOOD_KEY = 'fireFitFoodKey', MACROS = [['kcal', 'fKcal'], ['protein', 'fPr
 const amountText = (qty, label) => /^(g|oz)$/.test(label) ? `${qty} ${label}` : label.startsWith('1 ') && Number(qty) === 1 ? label : `${qty} × ${label}`;
 const commas = n => Math.round(n).toLocaleString();
 function renderFood() {
-  const list = data.food.filter(f => f.date === viewDate), t = foodTotals(list, viewDate), lb = weightOn(viewDate), rest = aliveKcal(lb, bodyInfo(), viewDate);
+  const list = data.food.filter(f => f.date === viewDate), t = foodTotals(list, viewDate), lb = weightOn(viewDate), rest = restKcal(lb, bodyInfo(), viewDate);
   const workout = periodStats(data.workouts, data.cardio, viewDate, viewDate, workoutKcal, cardioKcal).kcal, diff = t.kcal - rest - workout;
   $('foodTitle').textContent = `Food · ${viewDate === today() ? 'today' : longDate(viewDate)}`;
   $('foodTiles').innerHTML = [['Eaten', commas(t.kcal), 'kcal'], ['Protein', commas(t.protein), 'g'], ['Carbs', commas(t.carbs), 'g'], ['Fat', commas(t.fat), 'g']]

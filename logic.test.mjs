@@ -534,9 +534,9 @@ console.log('plan / shin / caffeine tests passed');
 
 // calories burned just being alive
 {
-  const { energyBalance } = await import('./logic.js'), { aliveKcal, restKcal } = await import('./calories.js');
+  const { energyBalance } = await import('./logic.js'), { restKcal } = await import('./calories.js');
   const p = { cm: 178, sex: 'm', born: 1996 }, D = '2026-12-30';
-  assert.equal(aliveKcal(200), 1600); assert.equal(aliveKcal(200, p, D), Math.round(restKcal(200, p, D) * 0.9));
+  assert.equal(restKcal(200, p, D), 1875); assert.equal(restKcal(200, { ...p, sex: 'f' }, D), 1709); // Mifflin-St Jeor worked by hand
   const bal = (food, from, to) => energyBalance(food, from, to, { today: D, part: 0.5 }, () => 1600, () => 100);
   assert.deepEqual(bal([], '2026-12-28', '2027-01-03'), { alive: 4000, diff: null }); // Mon, Tue and half of today; nothing for the days ahead
   assert.deepEqual(bal([{ date: '2026-12-29', kcal: 1500 }], '2026-12-28', '2027-01-03'), { alive: 4000, diff: -200 }); // only the day with food
