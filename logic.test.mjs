@@ -258,9 +258,9 @@ console.log('plan / shin / caffeine tests passed');
 // calories: checked against published measurements, on top of resting burn
 {
   const { recommend, GROUPS } = await import('./logic.js');
-  const { estimateKcal, exerciseKcal, restKcal, parseReps, parseHeight, moveOf, CARDIO_SHARE } = await import('./calories.js');
+  const { estimateKcal, exerciseKcal, restKcal, parseReps, parseHeight, moveOf, LOW, entryOf, toField, toSaved, fitReps } = await import('./calories.js');
   const near = (v, want, share, what) => assert.ok(Math.abs(v - want) <= want * share, `${what}: ${v}, expected about ${want}`);
-  const lifts = (list, lb, p) => estimateKcal({ exercises: list.map(([name, sets, reps, weight]) => ({ name, sets, reps, weight })) }, lb, p, '2026-01-01');
+  const lifts = (list, lb, p) => estimateKcal({ exercises: list.map(([name, sets, reps, weight]) => ({ name, sets, reps, weight })) }, lb, p, '2026-01-01') / LOW; // compared before the deliberate cut
   // Reis 2017, one set of 8 lifts to failure at 80% 1RM by 78.7 kg men: 84 kcal measured in all, leg press 18.7, squat 16.9
   const men = { cm: 178, sex: 'm', born: 1998 }, reis = [['Bench press', 1, '8.6', 166], ['Incline bench press', 1, '11', 150], ['Back squat', 1, '11.6', 208], ['Leg press', 1, '14', 535], ['Leg extension', 1, '8', 263], ['Lat pulldown', 1, '11', 164], ['Barbell curl', 1, '12.7', 68], ['Overhead tricep extension', 1, '11.6', 82]];
   near(lifts(reis, 173.4, men) - 8 * 1.6, 84, 0.1, 'Reis total');
@@ -279,10 +279,20 @@ console.log('plan / shin / caffeine tests passed');
   for (const name of ['Plank', 'Farmer carry', 'Sled push', 'Burpees', 'Dead hang', 'Something new']) assert.ok(k(name, name === 'Plank' ? '60 sec' : '') > 0, name);
   assert.deepEqual([parseReps('8-10'), parseReps('10/leg'), parseReps('1 min'), parseReps('1:30'), parseReps('45s'), parseReps('4 trips'), parseReps('max hold')], [{ reps: 9 }, { reps: 10 }, { secs: 60 }, { secs: 90 }, { secs: 45 }, { trips: 4 }, {}]);
   near(parseReps('100 ft').metres, 30.5, 0.01, '100 ft');
+  // each exercise asks for what it's measured in
+  const asks = (n, g) => { const e = entryOf(n, g); return `${e.unit} ${e.weight}`; };
+  for (const [n, want] of Object.entries({ 'Farmer carry': 'ft Per hand', 'Sandbag carry': 'ft Weight', 'Sled push': 'ft Weight', 'Bear crawl': 'ft Vest', Plank: 'sec Added', 'Trap bar carry': 'ft Weight', 'Dead hang': 'sec Added', 'Plate pinch': 'sec Weight', 'Wall sit': 'sec Added', 'Battle ropes': 'sec null', 'Rower intervals': 'sec null',
+    'Stair climber (vest)': 'min Vest', 'Jump rope': 'sec null', 'Mountain climbers': 'sec null', 'Elliptical trainer': 'min null', 'Pull-ups': 'reps Added', 'Assisted pull-up': 'reps Assist', 'DB bench press': 'reps Per hand', 'Back squat': 'reps Weight', 'Dead bug': 'reps Weight', 'My own lift': 'reps Weight', '': 'reps Weight' })) assert.equal(asks(n), want, n);
+  const e = n => entryOf(n), round = (n, saved) => toSaved(toField(saved, e(n)), e(n));
+  assert.deepEqual([toSaved('60', e('Farmer carry')), toSaved('1:30', e('Plank')), toSaved('100 yd', e('Sled push')), toSaved('8', e('Bench press')), toSaved('', e('Plank'))], ['60 ft', '90 sec', '100 yd', '8', '']);
+  for (const [n, v] of [['Farmer carry', '60 ft'], ['Plank', '60 sec'], ['Bench press', '8-10'], ['Farmer carry', '50 m']]) assert.equal(round(n, v), v, `${n} ${v}`); // editing an old workout changes nothing
+  assert.deepEqual([round('Farmer carry', '3'), round('Plank', '45'), round('Rower intervals', '1 min'), toField('max hold', e('Dead hang'))], ['3 trips', '45 sec', '60 sec', '']);
+  assert.deepEqual([fitReps('Dead bug', 'core', '60 sec'), fitReps('Side plank', 'core', '60 sec'), fitReps('Dead hang', 'carry', '60 ft'), fitReps('DB row', 'pull', '10')], ['10', '60 sec', '30 sec', '10']);
   // cardio: standard values for an 80 kg person, resting burn left out
   // (compared before the deliberate cut)
-  const c = (o, p = {}) => estimateKcal({ cardio: [{ seconds: 1800, ...o }] }, 176.4, p, '2026-01-01') / CARDIO_SHARE;
-  assert.ok(CARDIO_SHARE <= 0.75);
+  const c = (o, p = {}) => estimateKcal({ cardio: [{ seconds: 1800, ...o }] }, 176.4, p, '2026-01-01') / LOW;
+  assert.ok(LOW <= 0.75);
+  assert.ok(c({ type: 'Stair climber', floors: 100 }) > c({ type: 'Stair climber', floors: 60 }));
   near(c({ type: 'Run', distance: 3 }), 386, 0.02, '6 mph run'); // about 1 kcal per kg per km
   near(c({ type: 'Walk', distance: 1.5 }), 112, 0.1, '3 mph walk'); // Compendium: 3.8 METs
   near(c({ type: 'Incline walk', distance: 1.5, incline: 10 }), 256, 0.1, '3 mph at 10%'); // ACSM: 7.4 METs

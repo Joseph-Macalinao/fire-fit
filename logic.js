@@ -1,4 +1,5 @@
 import { findExercise } from './exercises.js?v=1';
+import { fitReps } from './calories.js?v=3';
 
 // "12:30" -> 750 seconds, "1:02:03" -> 3723, "185" -> 185. NaN if not a number.
 export function parseValue(text, isTime) {
@@ -268,7 +269,7 @@ const L = (key, name, group, sets, reps, extra = {}) => ({ key, kind: 'lift', na
 const C = (key, name, type, style, minutes, extra = {}) => ({ key, kind: 'cardio', name, type, style, minutes, ...extra });
 export const WEEK_PLAN = {
   1: { title: 'Full Body A', items: [L('squat', 'Back squat', 'legs', 4, '8', { vary: ['Front squat', 'Leg press', 'Bulgarian split squat', 'Goblet squat'] }), L('bench', 'Bench press', 'push', 4, '8', { startWeight: 185, vary: ['Incline DB press', 'DB bench press', 'Incline bench press'] }),
-    L('row', 'Row', 'pull', 4, '10', { vary: ['DB row', 'Barbell row', 'Seated cable row'] }), L('farmerA', 'Farmer carry', 'carry', 4, 'trip', { label: '4 trips', vary: ['Suitcase carry', 'Front rack carry', 'Sandbag carry'] }),
+    L('row', 'Row', 'pull', 4, '10', { vary: ['DB row', 'Barbell row', 'Seated cable row'] }), L('farmerA', 'Farmer carry', 'carry', 4, '60 ft', { label: '4 trips of about 60 ft', vary: ['Suitcase carry', 'Front rack carry', 'Sandbag carry'] }),
     C('finA', 'Bike or rower', 'Bike', 'Steady', 15, { label: 'After lifting: 15 min steady, breathing hard but in control' })] },
   2: { title: 'Easy cardio', fiveDayOnly: true, items: [C('easy', 'Bike or rower', 'Bike', 'Easy', 40, { label: '40 min, able to talk in full sentences' })] },
   3: { title: 'Full Body B', items: [L('rdl', 'Romanian deadlift', 'hinge', 4, '8', { vary: ['Trap bar deadlift', 'Hip thrust', 'Deadlift'] }), L('ohp', 'Overhead press', 'push', 4, '8', { vary: ['DB shoulder press', 'Landmine press', 'Push press'] }),
@@ -276,8 +277,8 @@ export const WEEK_PLAN = {
     L('plank', 'Plank', 'core', 3, '60 sec', { vary: ['Side plank', 'Dead bug'] }),
     C('finB', 'Bike or rower intervals', 'Bike', 'Intervals', 12, { hard: true, label: 'After lifting: 1 min hard, 1 min easy × 6 rounds' })] },
   4: { title: 'Rest or walk', rest: true, items: [C('walk', 'Walk (optional)', 'Walk', 'Easy', 30, { optional: true })] },
-  5: { title: 'Firefighter circuit', circuit: true, items: [L('sled', 'Sled push', 'cardio', 4, '1 length', { label: 'Push or drag', alt: 'Rower intervals' }),
-    L('farmerF', 'Farmer carry', 'carry', 4, '1 trip', { vary: ['Sandbag carry', 'Suitcase carry'] }), L('facepull', 'Face pulls', 'pull', 4, '12', { vary: ['Rear delt fly'] }),
+  5: { title: 'Firefighter circuit', circuit: true, items: [L('sled', 'Sled push', 'cardio', 4, '60 ft', { label: 'Push or drag about 60 ft', alt: 'Rower intervals' }),
+    L('farmerF', 'Farmer carry', 'carry', 4, '60 ft', { vary: ['Sandbag carry', 'Suitcase carry'] }), L('facepull', 'Face pulls', 'pull', 4, '12', { vary: ['Rear delt fly'] }),
     L('kbdl', 'Kettlebell deadlift', 'hinge', 4, '12', { vary: ['Kettlebell swing', 'Glute bridge', 'Hamstring curl'] }), L('pushup', 'Push-ups', 'push', 4, '15'),
     C('finF', 'Bike or rower', 'Bike', 'Steady', 10, { label: 'After the circuit: 10 min steady' })] },
   6: { title: 'Hard cardio', hard: true, items: [C('hard', 'Bike or rower intervals', 'Bike', 'Intervals', 24, { hard: true })] },
@@ -337,7 +338,7 @@ export function varyDay(p, date, workouts, cardio, { avoid = [], taken = [], shi
   const mains = name => worked(name, groupOf(name))[0].split(' ').filter(Boolean);
   const used = new Set([...avoid, ...taken].map(norm)), covered = new Set(taken.flatMap(mains)), free = name => !used.has(norm(name));
   const choose = (it, name, extra) => { used.add(norm(name)); mains(name).forEach(m => covered.add(m));
-    return name === it.name ? { ...it, ...extra } : { ...it, name, group: groupOf(name) ?? it.group, startWeight: undefined, ...extra }; };
+    return name === it.name ? { ...it, ...extra } : { ...it, name, group: groupOf(name) ?? it.group, reps: fitReps(name, it.group, it.reps), startWeight: undefined, ...extra }; };
   const focus = (it, why) => {
     const ms = Object.keys(FOCUS).filter(m => status[m].status !== 'rest' && !covered.has(m) && !(m === 'calves' && shinPain) && FOCUS[m].some(free))
       .sort((a, b) => status[a].sets - status[b].sets).slice(0, 3); // three least worked, then whichever exercise is most overdue

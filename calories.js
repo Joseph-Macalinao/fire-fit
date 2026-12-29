@@ -7,6 +7,8 @@ import { findExercise } from './exercises.js?v=1';
 // Walking, rucks, vests: US Army LCDA equations (Looney 2022, MSSE 54:646). Running, bike watts: ACSM equations.
 // Rower: Concept2's formula. Heart rate: Keytel 2005 (J Sports Sci 23:289). Everything else: 2024 Compendium METs.
 const G = 9.81, KG = 1 / 2.2046, J_PER_KCAL = 4184;
+// Kept low on purpose: every estimate, lifting and cardio, is cut by a quarter. Calories typed in by hand are not touched.
+export const LOW = 0.75;
 const COMPOUND = 7.3, ISOLATION = 14; // energy burned per unit of work, medians from Reis 2017
 const SET_KCAL = 1.4, LYTLE_REF = 103; // per-set cost of Lytle's average person, and that person's score below
 
@@ -38,16 +40,16 @@ const MOVES = [
   M(/chest-to-bar/i, { rom: .3, bw: .95, bodyRom: .3 }), M(/chest-supported|bench pull$/i, { rom: .28 }), M(/bicycle crunch|pull-in/i, { bw: .35, bodyRom: .1 }), M(/shoulder shrug/i, { rom: .06, iso: true }), M(/snatch-grip deadlift/i, { rom: .33, bw: .68, bodyRom: .22 }),
   M(/rollout/i, { bw: .6, bodyRom: .17 }), M(/bottoms-up clean/i, { rom: .4, side: true }), M(/(snatch|jerk) balance/i, { rom: .15, bw: .88, bodyRom: .25 }), M(/(single|one)[- ]leg.*(hip thrust|glute bridge)/i, { rom: .17, bw: .6, bodyRom: .12, side: true }), M(/single-leg leg press/i, { rom: .18, side: true }), M(/lying leg raise/i, { bw: .35, bodyRom: .2 }),
   // timed work and holds
-  M(/battl|battle rope/i, { met: 7.5 }), M(/sledge|forcible|heavy bag|speed bag|shadow box|boxing/i, { met: 7.8, secs: 2 }), M(/ceiling breach|pike pole/i, { met: 6.8, secs: 3 }), M(/ladder raise|ladder extension/i, { met: 8, secs: 15 }),
-  M(/jump rope|rope jump|double-under|fast skipping/i, { met: 11, secs: 0.5 }), M(/rower interval|ski erg|versaclimber|jacob|(assault|air|fan) (bike|runner)|bike sprint/i, { met: 11 }), M(/treadmill sprint|^sprints|hill sprint|shuttle|bench sprint|sprint drill|power stairs|stair sprint|lunge sprint/i, { met: 13 }),
-  M(/stair|step ?mill/i, { met: 9.3, vest: true, secs: 1 }), M(/tabata|man maker|devil press/i, { met: 11, secs: 6 }), M(/mountain climber|plank jack|high knee|butt kick|jumping jack|star jump|agility|shuffle|carioca|step aerobic|squat thrust/i, { met: 7.5, secs: 1 }),
-  M(/bear crawl|crab walk|maze crawl|spider crawl/i, { met: 8, vest: true, speed: 0.5 }), M(/band walk|monster walk/i, { met: 3.8, secs: 2 }), M(/bike|bicycl/i, { met: 6.8 }), M(/elliptical/i, { met: 5 }), M(/rowing, (stat|on)/i, { met: 7.3 }), M(/swim|aqua/i, { met: 5.8 }), M(/^run|running|jogging/i, { met: 8.5 }), M(/skating/i, { met: 7.5 }), M(/incline treadmill/i, { met: 6.8, vest: true }), M(/walking, |ruck|hiking/i, { met: 4.8, vest: true }),
+  M(/battl|battle rope/i, { met: 7.5 }), M(/sledge|forcible/i, { met: 7.8, secs: 2 }), M(/heavy bag|speed bag|shadow box|boxing/i, { met: 7.8 }), M(/ceiling breach|pike pole/i, { met: 6.8, secs: 3 }), M(/ladder raise|ladder extension/i, { met: 8, secs: 15 }),
+  M(/double-under/i, { met: 11, secs: 0.5 }), M(/jump rope|rope jump|fast skipping/i, { met: 11, secs: 0.5, kind: 'time' }), M(/rower interval|ski erg|versaclimber|jacob|(assault|air|fan) (bike|runner)|bike sprint/i, { met: 11 }), M(/treadmill sprint|^sprints|hill sprint|shuttle|bench sprint|sprint drill|power stairs|stair sprint|lunge sprint/i, { met: 13 }),
+  M(/stair|step ?mill/i, { met: 9.3, vest: true, secs: 1, kind: 'time' }), M(/tabata/i, { met: 11 }), M(/man maker|devil press/i, { met: 11, secs: 6 }), M(/mountain climber|plank jack|high knee|butt kick|jumping jack|star jump|agility|shuffle|carioca|step aerobic|squat thrust/i, { met: 7.5, secs: 1, kind: 'time' }),
+  M(/bear crawl|crab walk|maze crawl|spider crawl/i, { met: 8, vest: true, speed: 0.5 }), M(/band walk|monster walk/i, { met: 3.8, secs: 2, speed: .5 }), M(/push.?up to side plank/i, { bw: .65, bodyRom: .25 }), M(/bodyweight fly/i, { bw: .65, bodyRom: .15 }), M(/bike|bicycl/i, { met: 6.8 }), M(/elliptical/i, { met: 5 }), M(/rowing, (stat|on)/i, { met: 7.3 }), M(/swim|aqua/i, { met: 5.8 }), M(/^run|running|jogging/i, { met: 8.5 }), M(/skating/i, { met: 7.5 }), M(/incline treadmill/i, { met: 6.8, vest: true }), M(/walking, |ruck|hiking/i, { met: 4.8, vest: true }),
   M(/plank to push|renegade/i, { bw: .4, bodyRom: .1, rom: .28, side: true }), M(/shoulder tap|inchworm|body saw|stir the pot/i, { met: 3.8, secs: 3 }),
-  M(/wall sit|spanish squat/i, { met: 3.8, hold: true }), M(/plank|side bridge/i, { met: 3.3, hold: true, vest: true }), M(/dead hang|\bhang\b(?!.*(clean|snatch))|hold\b|pinch|hollow hold|l-sit$|isometric|superman|bodyweight fly|balance/i, { met: 3, hold: true }),
+  M(/wall sit|spanish squat/i, { met: 3.8, hold: true }), M(/plank|side bridge/i, { met: 3.3, hold: true, vest: true }), M(/dead hang|\bhang\b(?!.*(clean|snatch))|hold\b|pinch|hollow hold|l-sit$|isometric|superman|balance/i, { met: 3, hold: true }),
   M(/dead bug|bird dog$|pallof|clamshell|hydrant|donkey kick|rotation|gripper|squeezes|finger curl|pronation|supination|tibialis|halo|figure 8/i, { met: 2.8, secs: 3 }),
   // moving loads over distance
   M(/sled (?!row|overhead|reverse)|prowler/i, { drag: 30, k: .3 }), M(/sled rope|hose pull|hose hoist/i, { drag: 25, k: .35 }), M(/(hose|dummy|tire|rescue|victim|backward|forward) (drag|advance)|hose(?! pack)/i, { drag: 0, k: .4 }),
-  M(/farmer|trap bar carry|equipment carry|rickshaw carry/i, { carry: 2 }), M(/carry|carries|yoke|conan|backpack/i, { carry: 1 }),
+  M(/farmer|equipment carry|rickshaw carry/i, { carry: 2 }), M(/carry|carries|yoke|conan|backpack/i, { carry: 1 }),
   // olympic lifts and full-body
   M(/turkish/i, { rom: .4, bw: .8, bodyRom: .35, side: true }), M(/burpee/i, { bw: 1, bodyRom: .55 }), M(/thruster|cluster/i, { rom: .6, bw: .88, bodyRom: .3 }), M(/wall ball/i, { rom: .85, bw: .88, bodyRom: .3 }),
   M(/hang.*snatch|muscle snatch/i, { rom: .8, bw: .88, bodyRom: .12 }), M(/snatch (dead|pull|shrug)|clean (dead|pull|shrug)/i, { rom: .45, bw: .68, bodyRom: .17 }), M(/jerk dip/i, { rom: .15, bw: .88, bodyRom: .25 }), M(/snatch/i, { rom: 1.05, bw: .88, bodyRom: .18 }),
@@ -101,6 +103,37 @@ export function parseReps(text) {
   return has ? { reps: v } : {};
 }
 
+// ---------- what to ask for ----------
+// Carries go by feet, holds and machines by time, everything else by reps. weight is the label for the weight box, null when there's nothing to load.
+export function entryOf(name, group) {
+  const move = moveOf(name, group), n = findExercise(name)?.name ?? name;
+  const kind = !String(name).trim() ? 'reps' : move.kind ?? (move.carry || move.drag != null || move.speed ? 'distance' : move.hold || (move.met && !move.secs) ? 'time' : 'reps');
+  const long = kind === 'time' && !move.hold && !/interval|sprint|ropes?\b|bag|tabata|erg|shuffle|climber(?!.*vest)|jacks?|knees|kicks?\b|thrusts|ladder|jump|shuttle/i.test(n); // steady machines and stairs
+  const unit = kind === 'distance' ? 'ft' : kind === 'reps' ? 'reps' : long ? 'min' : 'sec';
+  const weight = /assist/i.test(n) ? 'Assist' : move.pair || move.carry === 2 ? 'Per hand' : move.vest && !move.hold ? 'Vest' : kind === 'time' && !move.hold ? null
+    : move.hold && !/hold|pinch|spanish/i.test(n) || findExercise(name)?.flags.includes('b') || /push-?up|pull-?up|chin-?up|\bdips?\b|burpee|jump|sit-?up/i.test(n) ? 'Added' : 'Weight';
+  return { kind, unit, label: { reps: 'Reps', sec: 'Seconds', min: 'Minutes', ft: 'Feet' }[unit], placeholder: { reps: '8', sec: '30', min: '10', ft: '60' }[unit], weight, hold: !!move.hold };
+}
+const kindOf = r => r.secs != null ? 'time' : r.metres != null || r.trips != null ? 'distance' : r.reps != null ? 'reps' : null;
+const PER = { sec: 1, min: 60 }, tidy = v => String(Math.round(v * 10) / 10);
+// "60 sec" is saved with its unit and shown as 60 in a box labelled Seconds. Anything that doesn't fit the box keeps its own words.
+export function toField(saved, { kind, unit, hold }) {
+  const t = String(saved ?? '').trim(), r = parseReps(t);
+  if (kind === 'reps' || !t) return t;
+  if (kind === 'time') return r.secs != null ? tidy(r.secs / PER[unit]) : r.reps != null ? (hold ? t : `${t} reps`) : '';
+  return /^[\d.]+\s*(ft|feet)$/i.test(t) ? tidy(parseFloat(t)) : /^\d+$/.test(t) ? (+t > 15 ? t : `${t} trips`) : /^(\d+ )?(trip|length)$/.test(t) ? '' : t;
+}
+export function toSaved(typed, { kind, unit }) {
+  const t = String(typed ?? '').trim();
+  if (kind === 'time' && /^\d+:\d\d$/.test(t)) return `${parseReps(t).secs} sec`;
+  return kind !== 'reps' && /^\d*\.?\d+$/.test(t) ? `${t} ${unit}` : t;
+}
+// The planned amount, unless a different kind of exercise took its place ("60 sec" of dead bugs is 10 reps).
+export function fitReps(name, group, reps) {
+  const { kind, unit } = entryOf(name, group), has = kindOf(parseReps(reps));
+  return !has || has === kind ? reps : { reps: '10', sec: '30 sec', min: '5 min', ft: '60 ft' }[unit];
+}
+
 // LCDA: W per kg of body weight above rest, for speed in m/s, load as a share of body weight and grade as a fraction.
 const walkCost = (S, load = 0, grade = 0) => (0.19 + 1.78 * S ** 0.58 + 0.27 * S ** 4 + (grade > 0 ? 34 * S * grade * (1 - 1.05 ** (1 - 1.1 ** (100 * grade + 32))) : 0)) * (1 + 1.96 * load ** 1.36);
 const W_TO_KCAL_H = 0.8604, TRIP = 20; // metres in a "trip" or "length" when none is given
@@ -129,13 +162,11 @@ function setKcal(move, reps, lb, body, assisted) {
 const exerciseRaw = (x, body) => {
   const move = moveOf(x.name ?? '', x.group), assisted = /assist/i.test(x.name ?? '');
   const sets = x.setList?.length ? x.setList : Array(Math.min(100, Math.max(1, Math.round(x.sets) || 1))).fill(x);
-  return sets.reduce((sum, s) => sum + body.perSet + setKcal(move, s.reps, s.weight, body, assisted), 0) * (x.group === 'cardio' ? CARDIO_SHARE : 1);
+  return sets.reduce((sum, s) => sum + body.perSet + setKcal(move, s.reps, s.weight, body, assisted), 0);
 };
-export const exerciseKcal = (x, lb, p = {}, date) => Math.round(exerciseRaw(x, bodyOf(lb, p, date)));
+export const exerciseKcal = (x, lb, p = {}, date) => Math.round(LOW * exerciseRaw(x, bodyOf(lb, p, date)));
 
 // ---------- cardio ----------
-// Cardio is kept low on purpose: every estimate below is cut by a quarter. Calories typed in by hand are not touched.
-export const CARDIO_SHARE = 0.75;
 // METs at easy / hard / all-out effort (ratings 1, 3 and 5). First match wins.
 const METS = [[/stair|step ?mill/i, 6.8, 9.3, 12], [/assault|air bike|fan bike/i, 5, 8, 14], [/spin/i, 6.8, 9, 12], [/bike|cycl/i, 4, 6.8, 12], [/row(er|ing)?\b/i, 5, 7.3, 14], [/ski erg/i, 6.8, 10.5, 16], [/swim/i, 5.3, 6.8, 10.5], [/elliptical/i, 4, 5.5, 9],
   [/jump rope|skipping/i, 8, 11, 12.5], [/sled/i, 6, 8.5, 12], [/circuit|crossfit|wod/i, 3.5, 6, 9], [/hiit|interval|tabata/i, 6, 8, 11], [/yoga/i, 2, 2.5, 4], [/pilates/i, 1.8, 2.8, 4], [/stretch|mobility/i, 2, 2.3, 2.8], [/\bspar|\bring\b/i, 6, 7.8, 12.3], [/box|heavy bag/i, 5.8, 7.8, 10.8], [/kickbox|martial|karate|jiu|bjj|judo|mma/i, 5.3, 7.3, 10.3], [/wrestl/i, 5, 6, 8],
@@ -166,6 +197,8 @@ function cardioRaw(c, lb, p) {
   const age = ageOn(p, c.date);
   if (c.hr >= 90 && age && p.sex) // heart rate reads high for intervals, heat and stress, so it can only lower the estimate
     return Math.min(cardioRaw({ ...c, hr: null }, lb, p), net((p.sex === 'm' ? -55.0969 + 0.6309 * c.hr + 0.1988 * kg + 0.2017 * age : -20.4022 + 0.4472 * c.hr - 0.1263 * kg + 0.074 * age) / 4.184 * 60));
+  if (c.floors > 0 && /stair|step/i.test(type)) // ACSM stepping: 16 steps of 8 inches a floor, climbing only
+    return c.floors * 16 * (0.2 + 1.8 * 0.203) * (kg + vest) * 0.005;
   if (/swim/i.test(type) && metres) { const y = metres / .9144 / (c.seconds / 60); if (y > 10 && y < 120) return net(kg * Math.min(14.5, Math.max(5, 5.8 + (y - 40) * .15))); }
   if (/run|jog/i.test(type)) return net((kg + vest) * between(c.style === 'Intervals' && !c.difficulty ? 1 : effort, [6, 8.5, 12.5]));
   return net((kg + (/stair|step/i.test(type) ? vest : 0)) * between(effort, METS.find(([re]) => re.test(type))?.slice(1) ?? DEFAULT_METS));
@@ -173,5 +206,5 @@ function cardioRaw(c, lb, p) {
 
 export const estimateKcal = ({ exercises = [], cardio = [] }, lb, p = {}, date) => {
   const body = bodyOf(lb, p, date);
-  return Math.round(exercises.reduce((sum, x) => sum + exerciseRaw(x, body), 0) + cardio.reduce((sum, c) => sum + CARDIO_SHARE * cardioRaw({ date, ...c }, lb, p), 0));
+  return Math.round(exercises.reduce((sum, x) => sum + LOW * exerciseRaw(x, body), 0) + cardio.reduce((sum, c) => sum + LOW * cardioRaw({ date, ...c }, lb, p), 0));
 };

@@ -278,6 +278,8 @@
   .wrow input, .wrow select { background:var(--card); padding:9px 10px; min-width:0; width:100%; }
   .wrow .x { align-self:end; font-size:1.1rem; padding:9px 6px; }
   .wrow, .base-row { position:relative; }
+  .noweight .f-wt, .noweight .s-wt, .noweight .h-wt { display:none; } .noweight .f-reps { grid-column:span 2; }
+  .noweight .setline, .noweight .sethead { grid-template-columns:48px 1fr 34px; }
   .sugg { position:absolute; left:10px; right:10px; z-index:5; background:var(--card); border:1px solid #ff8a3d; border-radius:12px; overflow:hidden; box-shadow:0 10px 28px #000a; }
   .sugg button { display:flex; justify-content:space-between; align-items:center; gap:10px; width:100%; min-height:44px; padding:8px 12px; border:0; border-top:1px solid var(--line); background:none; color:var(--text); font:inherit; font-size:.92rem; text-align:left; cursor:pointer; }
   .sugg button:first-child { border-top:0; } .sugg button.on, .sugg button:hover { background:var(--card2); } .sugg small { color:var(--muted); font-size:.72rem; white-space:nowrap; }
@@ -540,7 +542,8 @@
       <label>Duration <input id="cDur" autocomplete="off" placeholder="30 or 28:30"></label>
     </div>
     <div class="two">
-      <label>Distance <input id="cDist" type="number" min="0" step="any" inputmode="decimal" placeholder="mi"></label>
+      <label data-f="distance"><span id="cDistLabel">Distance (mi)</span> <input id="cDist" type="number" min="0" step="any" inputmode="decimal"></label>
+      <label data-f="floors">Floors climbed <input id="cFloors" type="number" min="0" step="1" inputmode="numeric" placeholder="from the machine"></label>
       <label>Calories <input id="cCal" type="number" min="0" step="1" inputmode="numeric" placeholder="auto"></label>
     </div>
     <fieldset><legend>Session type <em>(optional)</em></legend><div class="chips" id="cStyles"></div></fieldset>
@@ -550,10 +553,10 @@
       <label>Max heart rate <input id="cHrMax" type="number" min="30" max="250" step="1" inputmode="numeric" placeholder="bpm"></label>
     </div>
     <div class="two">
-      <label>Incline <input id="cIncline" type="number" min="0" max="40" step="any" inputmode="decimal" placeholder="%"></label>
-      <label>Avg watts <input id="cWatts" type="number" min="0" step="1" inputmode="numeric" placeholder="bike or rower"></label>
+      <label data-f="incline">Incline <input id="cIncline" type="number" min="0" max="40" step="any" inputmode="decimal" placeholder="%"></label>
+      <label data-f="watts">Avg watts <input id="cWatts" type="number" min="0" step="1" inputmode="numeric" placeholder="from the machine"></label>
+      <label data-f="vest">Vest / pack weight <input id="cVest" type="number" min="0" step="any" inputmode="decimal" placeholder="lb"></label>
     </div>
-    <label>Vest / pack weight <input id="cVest" type="number" min="0" step="any" inputmode="decimal" placeholder="lb, for vest stairs or rucks"></label>
     <label>Notes <textarea id="cNotes" placeholder="Intervals, route, how it felt…"></textarea></label>
     <div class="dlg-actions"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary">Save</button></div>
   </form>
@@ -588,11 +591,11 @@
 </dialog>
 
 <script type="module">
-import { parseValue, formatValue, progress, trend, merge, GROUPS, groupOf, weekStart, recommend, suggestSession, parseDuration, pace, cardioWeeks, exerciseSeries, sinceStart, advise, outlook, summarizeSets, setsText, WEEK_PLAN, planFor, shinStatus, caffeineCheck, PROTEIN, periodStats, planSlot, varyDay, muscleStatus, MUSCLES, parseFood, fromUSDA, fromOFF, pickPortion, portionMacros, foodTotals } from './logic.js?v=6';
-import { estimateKcal, exerciseKcal, moveOf, restKcal, parseHeight } from './calories.js?v=2';
+import { parseValue, formatValue, progress, trend, merge, GROUPS, groupOf, weekStart, recommend, suggestSession, parseDuration, pace, cardioWeeks, exerciseSeries, sinceStart, advise, outlook, summarizeSets, setsText, WEEK_PLAN, planFor, shinStatus, caffeineCheck, PROTEIN, periodStats, planSlot, varyDay, muscleStatus, MUSCLES, parseFood, fromUSDA, fromOFF, pickPortion, portionMacros, foodTotals } from './logic.js?v=7';
+import { estimateKcal, exerciseKcal, moveOf, restKcal, parseHeight, entryOf, toField, toSaved, fitReps } from './calories.js?v=3';
 import { closestExercise, suggestExercises } from './exercises.js?v=1';
 import { parseFoods, buildIndex, searchFoods, findFoods } from './foodsearch.js?v=1';
-import { howTo, figureSVG, alternatives, vitruvianSVG } from './technique.js?v=3';
+import { howTo, figureSVG, alternatives, vitruvianSVG } from './technique.js?v=4';
 // Raise a file's v= number when it changes, or browsers may pair this page with an old cached copy and break.
 
 const KEY = 'fireFitTracker', TOKEN_KEY = 'fireFitToken', GIST_KEY = 'fireFitGist';
@@ -784,7 +787,7 @@ function renderWeek() {
   const week = [
     ...data.workouts.filter(inWeek).map(w => ({ id: w.id, date: w.date, key: 'workouts', kcal: workoutKcal(w), text: w.exercises.map(exText).join(' · ') })),
     ...data.cardio.filter(inWeek).map(c => ({ id: c.id, date: c.date, key: 'cardio', kcal: cardioKcal(c),
-      text: [c.type, c.seconds ? dur(c.seconds) : '', c.distance ? `${c.distance} mi` : ''].filter(Boolean).join(' · ') })),
+      text: [c.type, c.seconds ? dur(c.seconds) : '', distText(c)].filter(Boolean).join(' · ') })),
   ].sort((a, b) => b.date.localeCompare(a.date));
   $('sessionsTitle').textContent = `Logged this week (${week.length})`;
   $('sessions').innerHTML = week.length ? week.map(w => `<div class="session"><b>${esc(new Date(w.date + 'T12:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }))}</b>
@@ -807,7 +810,7 @@ function suggestOn(input, onPick) {
   const mark = i => { at = i; [...box.children].forEach((b, n) => { b.classList.toggle('on', n === i); b.setAttribute('aria-selected', n === i); }); input.setAttribute('aria-activedescendant', box.children[i].id); };
   const show = () => {
     const names = suggestExercises(input.value, mine);
-    if (!names.length) return hide();
+    if (!names.length || (names.length === 1 && names[0] === input.value)) return hide();
     box.innerHTML = names.map((n, i) => `<button type="button" role="option" tabindex="-1" id="${box.id}-${i}" aria-selected="false"><span>${esc(n)}</span><small>${mine.includes(n) ? 'Logged before' : esc(groupLabel(groupOf(n)) ?? '')}</small></button>`).join('');
     [...box.children].forEach((b, i) => b.onclick = () => pick(names[i]));
     box.style.top = input.getBoundingClientRect().bottom - box.parentElement.getBoundingClientRect().top + 4 + 'px';
@@ -832,15 +835,27 @@ function addRow(x = {}) {
     <button type="button" class="x" aria-label="Remove exercise">✕</button>
     <label class="grpsel">Group <select><option value="">Other (not counted)</option>${GROUPS.map(g => `<option value="${g.id}">${esc(g.label)}</option>`).join('')}</select></label>
     <label class="f-sets">Sets <input type="number" min="1" step="1" inputmode="numeric" placeholder="–"></label>
-    <label class="f-reps">Reps <input autocomplete="off" placeholder="8" title="Reps, or a time/distance like 20 min"></label>
-    <label class="f-wt">Weight <input type="number" min="0" step="any" inputmode="decimal" placeholder="lb"></label>
-    <div class="setlist" hidden><div class="sethead"><span></span><span>Reps</span><span>Weight (lb)</span><span></span></div>
+    <label class="f-reps"><span>Reps</span> <input autocomplete="off" placeholder="8"></label>
+    <label class="f-wt"><span>Weight</span> <input type="number" min="0" step="any" inputmode="decimal" placeholder="lb"></label>
+    <div class="setlist" hidden><div class="sethead"><span></span><span class="h-reps">Reps</span><span class="h-wt">Weight (lb)</span><span></span></div>
       <div class="sets-lines"></div><button type="button" class="mini addset">+ Add set</button></div>
     <div class="fixed" hidden></div><div class="row-tools"><span class="rowkcal"></span><button type="button" class="linkish perset"></button></div>
     <div class="advice" hidden></div>`;
   const q = sel => row.querySelector(sel);
   const name = q('.name input'), sets = q('.f-sets input'), reps = q('.f-reps input'), weight = q('.f-wt input'), group = q('select');
-  name.value = x.name ?? ''; group.value = x.group ?? ''; sets.value = x.sets ?? ''; reps.value = x.reps ?? ''; weight.value = x.weight ?? '';
+  name.value = x.name ?? ''; group.value = x.group ?? ''; sets.value = x.sets ?? ''; weight.value = x.weight ?? '';
+  // The boxes change with the exercise: feet for carries, seconds for holds, no weight box for battle ropes.
+  let entry = entryOf(name.value, group.value);
+  row.entry = () => entry;
+  reps.value = toField(x.reps, entry);
+  const setFields = () => {
+    entry = entryOf(name.value, group.value);
+    q('.f-reps span').textContent = q('.h-reps').textContent = entry.label; q('.f-wt span').textContent = entry.weight ?? 'Weight'; q('.h-wt').textContent = `${entry.weight ?? 'Weight'} (lb)`;
+    reps.placeholder = entry.placeholder; reps.inputMode = entry.unit === 'reps' ? 'text' : 'decimal';
+    const noWeight = !entry.weight && !weight.value && ![...row.querySelectorAll('.s-wt')].some(i => i.value); // never hide a weight already entered
+    row.classList.toggle('noweight', noWeight);
+    for (const i of row.querySelectorAll('.s-reps')) { i.placeholder = entry.unit; i.setAttribute('aria-label', entry.label); }
+  };
   // per-set mode: one line per set with its own reps and weight
   const lines = q('.sets-lines'), toNum = v => v === '' || Number.isNaN(Number(v)) ? null : Number(v);
   const renumber = () => lines.querySelectorAll('.setno').forEach((el, i) => { el.textContent = `Set ${i + 1}`; });
@@ -849,12 +864,12 @@ function addRow(x = {}) {
     d.className = 'setline';
     d.innerHTML = `<span class="setno"></span><input class="s-reps" autocomplete="off" placeholder="reps" aria-label="Reps">
       <input class="s-wt" type="number" min="0" step="any" inputmode="decimal" placeholder="lb" aria-label="Weight"><button type="button" class="x" aria-label="Remove set">✕</button>`;
-    d.querySelector('.s-reps').value = st.reps ?? ''; d.querySelector('.s-wt').value = st.weight ?? '';
+    d.querySelector('.s-reps').value = toField(st.reps, entry); d.querySelector('.s-reps').placeholder = entry.unit; d.querySelector('.s-wt').value = st.weight ?? '';
     d.querySelector('.x').onclick = () => { d.remove(); renumber(); };
     lines.append(d); renumber();
     return d;
   };
-  row.readSets = () => [...lines.children].map(d => ({ reps: d.querySelector('.s-reps').value.trim(), weight: toNum(d.querySelector('.s-wt').value) }))
+  row.readSets = () => [...lines.children].map(d => ({ reps: toSaved(d.querySelector('.s-reps').value, entry), weight: toNum(d.querySelector('.s-wt').value) }))
     .filter(st => st.reps || st.weight != null);
   const setMode = perSet => {
     row.dataset.mode = perSet ? 'sets' : '';
@@ -865,17 +880,17 @@ function addRow(x = {}) {
   q('.perset').onclick = () => {
     if (row.dataset.mode !== 'sets') {
       // keep lines from an earlier toggle so switching back and forth doesn't flatten them
-      if (!lines.children.length) for (let i = 0; i < (parseInt(sets.value, 10) || 3); i++) addSetLine({ reps: reps.value, weight: toNum(weight.value) });
+      if (!lines.children.length) for (let i = 0; i < (parseInt(sets.value, 10) || 3); i++) addSetLine({ reps: toSaved(reps.value, entry), weight: toNum(weight.value) });
       setMode(true);
     } else {
       const sl = row.readSets();
-      if (sl.length) { const sm = summarizeSets(sl); sets.value = sm.sets; reps.value = sm.reps; weight.value = sm.weight ?? ''; }
+      if (sl.length) { const sm = summarizeSets(sl); sets.value = sm.sets; reps.value = toField(sm.reps, entry); weight.value = sm.weight ?? ''; }
       setMode(false);
     }
   };
   q('.addset').onclick = () => {
     const last = lines.lastElementChild;
-    addSetLine(last ? { reps: last.querySelector('.s-reps').value, weight: toNum(last.querySelector('.s-wt').value) } : {}).querySelector('.s-reps').focus();
+    addSetLine(last ? { reps: toSaved(last.querySelector('.s-reps').value, entry), weight: toNum(last.querySelector('.s-wt').value) } : {}).querySelector('.s-reps').focus();
   };
   if (x.setList?.length) x.setList.forEach(addSetLine);
   setMode(!!x.setList?.length);
@@ -889,16 +904,16 @@ function addRow(x = {}) {
     adviceEl.innerHTML = `<div>Last time (${esc(niceDate(a.last.date))}): ${esc(fmtSet(a.last))}<br><b>Try ${esc(fmtSet(n))}</b> · ${esc(a.why)}</div>
       <button type="button" class="mini">Use</button>`;
     adviceEl.querySelector('button').onclick = () => {
-      sets.value = n.sets ?? ''; reps.value = n.reps ?? ''; weight.value = n.weight ?? '';
+      sets.value = n.sets ?? ''; reps.value = toField(n.reps, entry); weight.value = n.weight ?? '';
       if (n.setList) { lines.innerHTML = ''; n.setList.forEach(addSetLine); }
       setMode(!!n.setList);
     };
   };
   const kcalEl = q('.rowkcal'), showKcal = () => {
     const x = readRow(row), move = moveOf(x.name, x.group);
-    kcalEl.textContent = !x.name || !(x.sets || x.reps) ? '' : [`~${exerciseKcal(x, weightOn($('woDate').value), bodyInfo(), $('woDate').value)} kcal`, move.pair || move.carry === 2 ? 'weight per hand' : '', move.side ? 'reps per side' : ''].filter(Boolean).join(' · ');
+    kcalEl.textContent = !x.name || !(x.sets || x.reps) ? '' : [`~${exerciseKcal(x, weightOn($('woDate').value), bodyInfo(), $('woDate').value)} kcal`, move.side ? 'reps per side' : ''].filter(Boolean).join(' · ');
   };
-  const named = () => { const g = groupOf(name.value); if (g) group.value = g; showAdvice(); showKcal(); };
+  const named = () => { const g = groupOf(name.value); if (g) group.value = g; setFields(); showAdvice(); showKcal(); };
   const note = q('.fixed');
   // A near miss becomes the exercise it was meant to be, with a way back.
   let keep = '';
@@ -913,9 +928,9 @@ function addRow(x = {}) {
   };
   name.oninput = () => { note.hidden = true; named(); };
   name.addEventListener('blur', row.fixName);
-  row.addEventListener('input', showKcal); group.addEventListener('change', showKcal);
+  row.addEventListener('input', showKcal); group.addEventListener('change', () => { setFields(); showKcal(); });
   row.addEventListener('click', () => setTimeout(showKcal)); // set lines added or removed, advice used
-  showAdvice(); showKcal();
+  setFields(); showAdvice(); showKcal();
   row.querySelector('.x').onclick = () => row.remove();
   $('woRows').append(row);
   suggestOn(name, picked => { if (picked) named(); (row.dataset.mode === 'sets' ? lines.querySelector('input') : sets)?.focus(); });
@@ -928,7 +943,7 @@ function readRow(row) {
     if (setList.length) return { ...base, ...summarizeSets(setList), setList }; // summary keeps charts/advice/volume working
   }
   const w = q('.f-wt input').value;
-  return { ...base, sets: parseInt(q('.f-sets input').value, 10) || null, reps: q('.f-reps input').value.trim(),
+  return { ...base, sets: parseInt(q('.f-sets input').value, 10) || null, reps: toSaved(q('.f-reps input').value, row.entry()),
     weight: w === '' || Number.isNaN(Number(w)) ? null : Number(w) };
 }
 let editingWo = null;
@@ -1117,7 +1132,7 @@ function renderCardio() {
 
   const list = [...data.cardio].reverse().sort((a, b) => b.date.localeCompare(a.date));
   $('cardioList').innerHTML = list.length ? list.map(c => {
-    const stats = [c.seconds ? dur(c.seconds) : '', c.distance ? `${c.distance} mi` : '', pace(c) ? `${dur(pace(c))}/mi` : '',
+    const stats = [c.seconds ? dur(c.seconds) : '', distText(c), paceText(c), c.floors ? `${c.floors} floors` : '',
       c.hr || c.hrMax ? `♥ ${c.hr ?? '–'}${c.hrMax ? ` avg · ${c.hrMax} max` : ''}` : '', kcalText(c),
       c.vest ? `${c.vest} lb load` : '', c.incline ? `${c.incline}% incline` : '', c.watts ? `${c.watts} W` : '', c.rpe ? `Effort ${c.rpe}/10` : ''].filter(Boolean);
     return `<details class="line"><summary><span>${cardioIcon(c.type)} ${esc(c.type)}</span><span>${esc([niceDate(c.date), c.seconds ? dur(c.seconds) : '', cardioKcal(c) ? `~${cardioKcal(c)} kcal` : ''].filter(Boolean).join(' · '))}</span></summary>
@@ -1169,7 +1184,19 @@ $('cardioForm').querySelectorAll('input[name=cStyle], input[name=cDiff]').forEac
   r.closest('label').addEventListener('pointerdown', () => { r.dataset.was = r.checked; }); // taps land on the label, not the hidden input
   r.addEventListener('click', () => { if (r.dataset.was === 'true') r.checked = false; r.dataset.was = ''; });
 });
-const syncOther = () => { $('cOtherWrap').hidden = radio('cAct') !== 'Other'; };
+// Which boxes each activity needs; time, calories and heart rate always show, and so does any box already filled in.
+const CARDIO_FIELDS = { Run: ['distance', 'incline'], 'Stair climber': ['floors'], 'Stair climber (weighted vest)': ['floors', 'vest'], Ruck: ['distance', 'vest', 'incline'], 'Incline walk': ['distance', 'incline', 'vest'], Walk: ['distance', 'incline', 'vest'],
+  Rower: ['distance', 'watts'], Bike: ['distance', 'watts'], 'Assault bike': ['distance', 'watts'], Swim: ['distance'], Elliptical: ['distance'], 'Jump rope': [], Other: ['distance', 'incline', 'watts', 'vest'] };
+// Rowers count metres and pools count yards; everything is saved in miles.
+const distUnit = type => /^row/i.test(type) ? { label: 'meters', short: 'm', per: 1609.34, pace: 500 } : /swim/i.test(type) ? { label: 'yards', short: 'yd', per: 1760, pace: 100 } : { label: 'mi', short: 'mi', per: 1 };
+const distText = c => { const u = distUnit(c.type); return c.distance ? `${u.per === 1 ? Math.round(c.distance * 100) / 100 : commas(c.distance * u.per)} ${u.short}` : ''; };
+const paceText = c => { const u = distUnit(c.type); return !pace(c) ? '' : u.pace ? `${dur(pace(c) / u.per * u.pace)}/${u.pace} ${u.short}` : /bike/i.test(c.type) ? `${Math.round(36000 / pace(c)) / 10} mph` : `${dur(pace(c))}/mi`; };
+const syncOther = () => {
+  const act = radio('cAct'), show = CARDIO_FIELDS[act] ?? CARDIO_FIELDS.Run;
+  $('cOtherWrap').hidden = act !== 'Other';
+  $('cardioForm').querySelectorAll('[data-f]').forEach(l => { l.hidden = !show.includes(l.dataset.f) && !l.querySelector('input').value; });
+  $('cDistLabel').textContent = `Distance (${distUnit(act).label})`;
+};
 $('cActs').addEventListener('change', syncOther);
 
 let editingCardio = null;
@@ -1177,10 +1204,12 @@ function openCardio(c = null) {
   editingCardio = c;
   $('cardioTitle').textContent = c ? 'Edit cardio' : 'Log cardio';
   const known = !c || ACTIVITIES.some(([v]) => v === c.type);
-  setRadio('cAct', !c ? '' : known ? c.type : 'Other'); $('cOther').value = known ? '' : c.type; syncOther();
+  setRadio('cAct', !c ? '' : known ? c.type : 'Other'); $('cOther').value = known ? '' : c.type;
   setRadio('cStyle', c?.style); setRadio('cDiff', c?.difficulty);
   $('cDate').value = c?.date ?? today(); $('cDur').value = c?.seconds ? dur(c.seconds) : '';
-  for (const [id, k] of [['cDist', 'distance'], ['cHr', 'hr'], ['cHrMax', 'hrMax'], ['cCal', 'calories'], ['cVest', 'vest'], ['cIncline', 'incline'], ['cWatts', 'watts'], ['cNotes', 'notes']]) $(id).value = c?.[k] ?? '';
+  for (const [id, k] of [['cDist', 'distance'], ['cHr', 'hr'], ['cHrMax', 'hrMax'], ['cCal', 'calories'], ['cVest', 'vest'], ['cFloors', 'floors'], ['cIncline', 'incline'], ['cWatts', 'watts'], ['cNotes', 'notes']]) $(id).value = c?.[k] ?? '';
+  if (c?.distance) $('cDist').value = Math.round(c.distance * distUnit(c.type).per * 100) / 100;
+  syncOther();
   $('cardioDlg').showModal();
 }
 $('cardioForm').onsubmit = ev => {
@@ -1192,7 +1221,7 @@ $('cardioForm').onsubmit = ev => {
   if (durText && !(seconds > 0)) return alert('Duration should look like 30 (minutes) or 28:30.');
   const num = id => $(id).value === '' || Number.isNaN(Number($(id).value)) ? null : Number($(id).value);
   const fields = { date: $('cDate').value || today(), type, style: radio('cStyle') || null, difficulty: Number(radio('cDiff')) || null,
-    seconds, distance: num('cDist'), hr: num('cHr'), hrMax: num('cHrMax'), calories: num('cCal'), vest: num('cVest'), incline: num('cIncline'), watts: num('cWatts'),
+    seconds, distance: num('cDist') && num('cDist') / distUnit(type).per, floors: num('cFloors'), hr: num('cHr'), hrMax: num('cHrMax'), calories: num('cCal'), vest: num('cVest'), incline: num('cIncline'), watts: num('cWatts'),
     notes: $('cNotes').value.trim(), updated: Date.now() };
   if (editingCardio) Object.assign(editingCardio, fields); else data.cardio.push({ id: uid(), ...fields });
   $('cardioDlg').close(); save();
@@ -1225,7 +1254,7 @@ function planDay(date) {
   const p = { ...varyDay(base, date, workouts, cardio, { avoid: data.settings.avoid, taken, shinPain: shin.latest?.pain > 0 }), movedFrom: slot.movedFrom, missed: slot.missed };
   p.items = p.items.map(it => {
     const to = swaps[it.key], from = (day[it.key] ? rec.swapFrom?.[it.key] : data.settings.swapFrom?.[it.key]) ?? it.name;
-    return it.kind === 'lift' && to && !same(to, it.name) ? { ...it, name: to, group: groupOf(to) ?? it.group, swappedFrom: same(to, from) ? undefined : from, startWeight: undefined, why: undefined } : it;
+    return it.kind === 'lift' && to && !same(to, it.name) ? { ...it, name: to, group: groupOf(to) ?? it.group, reps: fitReps(to, it.group, it.reps), swappedFrom: same(to, from) ? undefined : from, startWeight: undefined, why: undefined } : it;
   });
   return p;
 }
@@ -1300,7 +1329,7 @@ function offPlan(date, p) {
       .map(w => ({ w, exercises: w.exercises.filter(x => !p.items.some(it => it.kind === 'lift' && same(it.name, x.name))) })).filter(o => o.exercises.length)
       .map(({ w, exercises }) => ({ text: exercises.map(exText).join(' · '), kcal: workoutKcal({ ...w, exercises }), open: () => openWorkout(w.exercises, w) })),
     ...data.cardio.filter(c => c.date === date && !p.items.some(it => it.kind === 'cardio' && (c.planKey === it.key || same(c.type, it.type))))
-      .map(c => ({ text: [c.type, c.seconds ? dur(c.seconds) : '', c.distance ? `${c.distance} mi` : ''].filter(Boolean).join(' · '), kcal: cardioKcal(c), open: () => openCardio(c) })),
+      .map(c => ({ text: [c.type, c.seconds ? dur(c.seconds) : '', distText(c)].filter(Boolean).join(' · '), kcal: cardioKcal(c), open: () => openCardio(c) })),
   ];
 }
 
