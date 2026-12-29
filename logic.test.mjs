@@ -566,3 +566,20 @@ console.log('plan / shin / caffeine tests passed');
   assert.ok(nextSets(ws, 'Bench press', 'push', '2026-12-29').weight >= 175); assert.equal(nextSets(ws, 'Pec deck', 'push', '2026-12-29').weight, null);
   console.log('muscle picker tests passed');
 }
+
+// foods the user saved
+{
+  const { withOwn, parseFood, pickPortion, portionMacros } = await import('./logic.js');
+  const own = (id, name, amount = '') => ({ id, name, amount, kcal: 300, protein: 30, carbs: 20, fat: 10 });
+  const saved = [own('a', "Mom's chicken soup", '1 bowl'), own('b', 'Protein shake'), own('c', '2 egg bake')], usda = { name: 'Chicken', full: true };
+  const find = (text, foods) => { const p = parseFood(text), r = withOwn(saved, foods, text, p, p); return { names: r.foods.map(f => f.name), first: r.foods[0], asked: r.asked }; };
+  assert.deepEqual(find('chicken', [usda]).names, ['Chicken', "Mom's chicken soup"]); // sharing a word doesn't push the plain food aside
+  assert.deepEqual(find('chicken soup', [{ ...usda, full: false }]).names, ["Mom's chicken soup", 'Chicken']);
+  const two = find('2 protein shake', [usda]), { i, qty } = pickPortion(two.first.portions, two.asked);
+  assert.equal(two.names[0], 'Protein shake'); assert.equal(portionMacros(two.first.per100, qty * two.first.portions[i].grams).kcal, 600);
+  const bake = find('2 egg bake', []); assert.equal(bake.names[0], '2 egg bake'); assert.equal(pickPortion(bake.first.portions, bake.asked).qty, 1); // the 2 is its name
+  assert.deepEqual(find('pizza', [usda]).names, ['Chicken']);
+  const d = x => ({ metrics: [], entries: [], deleted: [], ...x });
+  assert.deepEqual(merge(d({ myFoods: saved }), d({ deleted: ['b'] })).myFoods.map(f => f.id), ['a', 'c']); // sync keeps them, even from a copy without any
+  console.log('saved food tests passed');
+}

@@ -62,7 +62,7 @@ export function merge(a, b) {
     }
     return [...byId.values()];
   };
-  return { metrics: live, entries: union('entries').filter(e => ids.has(e.metricId)), workouts: union('workouts'), cardio: union('cardio'), liftGoals: union('liftGoals'), shin: union('shin'), daily: union('daily'), food: union('food'),
+  return { metrics: live, entries: union('entries').filter(e => ids.has(e.metricId)), workouts: union('workouts'), cardio: union('cardio'), liftGoals: union('liftGoals'), shin: union('shin'), daily: union('daily'), food: union('food'), myFoods: union('myFoods'),
     settings: (b.settings?.updated || 0) > (a.settings?.updated || 0) ? b.settings : a.settings ?? b.settings, deleted };
 }
 
@@ -510,6 +510,18 @@ export function pickPortion(portions, { qty, unit, query }) {
     size && (p => p.label.toLowerCase().includes(size)), p => p.label === 'item' || /^(typical )?serving/.test(p.label), p => /^1 /.test(p.label)];
   for (const [k, t] of tries.entries()) { const i = t ? find(t) : -1; if (i >= 0) return { i, qty: unit && k > 0 ? 1 : qty ?? 1 }; } // "8 oz" of something not sold by weight is one, not eight
   return find(p => p.label === 'g') === 0 ? { i: 0, qty: 100 } : { i: 0, qty: qty ?? 1 };
+}
+// A food the user saved, in the shape a looked-up one has, so amounts work the same way.
+export const ownFood = f => ({ source: 'Y', brand: '', name: f.name, own: f.id, full: true, weighed: false,
+  per100: { kcal: f.kcal, protein: f.protein, carbs: f.carbs, fat: f.fat }, portions: [{ label: f.amount || '1 serving', grams: 100 }] });
+// Saved foods go ahead of looked-up ones, except when they only share words with a lookup that fits ("chicken" isn't "Mom's chicken soup").
+export function withOwn(saved, foods, text, parsed, asked) {
+  const is = q => f => norm(f.name) === norm(q), want = norm(parsed.query).split(/\s+/).filter(Boolean);
+  const typed = saved.find(is(text)), exact = typed ?? saved.find(is(parsed.query));
+  const own = saved.filter(f => f === exact || want.every(w => norm(f.name).includes(w))).sort((a, b) => (b === exact) - (a === exact)).map(ownFood);
+  if (!own.length) return { foods, asked };
+  if (!exact && foods[0]?.full) return { foods: [foods[0], ...own, ...foods.slice(1)], asked };
+  return { foods: [...own, ...foods], asked: typed ? { qty: null, unit: null, query: text } : parsed };
 }
 export const portionMacros = (per100, grams) => Object.fromEntries(Object.entries(per100).map(([k, v]) => [k, Math.round(v * grams / 100)]));
 // Everything burned from..to, whole days, today included and later days not. `fed` is eaten against burned on the days

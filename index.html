@@ -266,6 +266,7 @@
   .mrow { display:flex; gap:8px; font-size:.84rem; padding:4px 0; } .mrow i { flex:none; width:12px; height:12px; border-radius:50%; margin-top:4px; } .mrow span { color:var(--muted); }
   .mrow .m-fresh { background:#22b04a; } .mrow .m-ok { background:#e8b923; } .mrow .m-rest { background:#d93a3a; }
 
+  .own { display:flex; flex:none; align-items:center; gap:4px; } .results .own .extra { flex:1; min-width:0; }
   .results { display:flex; flex-direction:column; gap:6px; max-height:260px; overflow:auto; }
   .results .extra { flex:none; cursor:pointer; } .results b { display:block; }
   .four { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; }
@@ -469,15 +470,16 @@
   <h3 id="foodDlgTitle"></h3>
   <form id="foodSearch">
     <label>What did you eat? <input id="foodText" autocomplete="off" required placeholder="meatball sub from subway, 2 eggs…"></label>
-    <div class="dlg-actions" style="justify-content:flex-start"><button class="btn primary">Look it up</button><button type="button" class="btn" id="foodManual">Type it in myself</button></div>
+    <div class="dlg-actions" style="justify-content:flex-start"><button class="btn primary">Look it up</button><button type="button" class="btn" id="foodManual">+ New food</button></div>
   </form>
   <p class="hint" id="foodMsg" role="status" style="margin:10px 0"></p>
   <form id="foodForm" hidden>
-    <label>Food <input id="fName" required autocomplete="off"></label>
+    <label>Name <input id="fName" required autocomplete="off"></label>
     <div class="two" id="fPortionRow"><label>How many <input id="fQty" type="number" min="0" step="any" inputmode="decimal"></label><label>Portion <select id="fPortion"></select></label></div>
+    <label id="fAmountRow">One serving is <input id="fAmount" autocomplete="off" placeholder="1 bowl, 2 scoops… (optional)"></label>
     <div class="four"><label>Calories <input id="fKcal" type="number" min="0" step="any" inputmode="decimal" required></label><label>Protein g <input id="fProtein" type="number" min="0" step="any" inputmode="decimal"></label>
       <label>Carbs g <input id="fCarbs" type="number" min="0" step="any" inputmode="decimal"></label><label>Fat g <input id="fFat" type="number" min="0" step="any" inputmode="decimal"></label></div>
-    <div class="dlg-actions"><button class="btn primary">Add it</button></div>
+    <div class="dlg-actions"><button type="button" class="btn" id="foodSave"></button><button class="btn primary">Add it</button></div>
   </form>
   <div class="results" id="foodResults" style="margin-top:12px"></div>
   <button type="button" class="btn" id="foodOnline" style="width:100%;margin-top:8px" hidden>Not it? Search packaged brands online</button>
@@ -560,9 +562,9 @@
 </dialog>
 
 <dialog id="woDlg" class="wide">
-  <h3>Workout</h3>
+  <h3 id="woTitle" tabindex="-1" autofocus style="outline:none"></h3>
   <form id="woForm">
-    <label>Date <input id="woDate" type="date" required></label>
+    <label id="woDateRow">Date <input id="woDate" type="date" required></label>
     <div id="woRows"></div>
     <button type="button" class="btn" id="addRow">+ Exercise</button>
     <div class="dlg-actions"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary">Save workout</button></div>
@@ -588,7 +590,7 @@
     </div>
     <p class="opt-note">Only the activity is required. Fill in whatever else you have.</p>
     <div class="two">
-      <label>Date <input id="cDate" type="date" required></label>
+      <label id="cDateRow">Date <input id="cDate" type="date" required></label>
       <label>Duration <input id="cDur" autocomplete="off" placeholder="30 or 28:30"></label>
     </div>
     <div class="two">
@@ -641,11 +643,11 @@
 </dialog>
 
 <script type="module">
-import { parseValue, formatValue, progress, trend, merge, GROUPS, groupOf, weekStart, MUSCLE_GROUPS, exercisesFor, nextSets, energyBalance, buildCircuit, swapMove, circuitText, recommend, suggestSession, parseDuration, pace, cardioWeeks, exerciseSeries, sinceStart, advise, outlook, summarizeSets, setsText, WEEK_PLAN, planFor, shinStatus, caffeineCheck, PROTEIN, periodStats, planSlot, varyDay, muscleStatus, MUSCLES, parseFood, fromUSDA, fromOFF, pickPortion, portionMacros, foodTotals } from './logic.js?v=16';
+import { parseValue, formatValue, progress, trend, merge, GROUPS, groupOf, weekStart, MUSCLE_GROUPS, exercisesFor, nextSets, energyBalance, ownFood, withOwn, buildCircuit, swapMove, circuitText, recommend, suggestSession, parseDuration, pace, cardioWeeks, exerciseSeries, sinceStart, advise, outlook, summarizeSets, setsText, WEEK_PLAN, planFor, shinStatus, caffeineCheck, PROTEIN, periodStats, planSlot, varyDay, muscleStatus, MUSCLES, parseFood, fromUSDA, fromOFF, pickPortion, portionMacros, foodTotals } from './logic.js?v=17';
 import { estimateKcal, exerciseKcal, moveOf, restKcal, movingKcal, DAILY_STEPS, parseHeight, entryOf, toField, toSaved, fitReps } from './calories.js?v=10';
 import { EXERCISES, closestExercise, suggestExercises } from './exercises.js?v=1';
 import { parseFoods, buildIndex, searchFoods, findFoods } from './foodsearch.js?v=1';
-import { howTo, figureSVG, alternatives, vitruvianSVG } from './technique.js?v=13';
+import { howTo, figureSVG, alternatives, vitruvianSVG } from './technique.js?v=14';
 // Raise a file's v= number when it changes, or browsers may pair this page with an old cached copy and break.
 
 const KEY = 'fireFitTracker', TOKEN_KEY = 'fireFitToken', GIST_KEY = 'fireFitGist';
@@ -681,12 +683,12 @@ function load() {
     const d = JSON.parse(localStorage.getItem(KEY));
     if (Array.isArray(d?.metrics) && Array.isArray(d?.entries)) {
       if (!d.deleted) { d.deleted = []; if (!d.entries.length) d.pristine = true; } // data from before sync existed
-      d.workouts ||= []; d.cardio ||= []; d.liftGoals ||= []; d.shin ||= []; d.daily ||= []; d.food ||= [];
+      d.workouts ||= []; d.cardio ||= []; d.liftGoals ||= []; d.shin ||= []; d.daily ||= []; d.food ||= []; d.myFoods ||= [];
       d.settings = { ...DEFAULT_SETTINGS, ...d.settings };
       return d;
     }
   } catch {}
-  return { metrics: structuredClone(DEFAULT_METRICS), entries: [], workouts: [], cardio: [], liftGoals: [], shin: [], daily: [], food: [],
+  return { metrics: structuredClone(DEFAULT_METRICS), entries: [], workouts: [], cardio: [], liftGoals: [], shin: [], daily: [], food: [], myFoods: [],
     settings: { ...DEFAULT_SETTINGS, benchStart: null }, deleted: [], pristine: true }; // someone new gets no bench suggestion until they set one
 }
 let data = load();
@@ -999,6 +1001,8 @@ function readRow(row) {
 let editingWo = null;
 function openWorkout(rows, existing = null) {
   editingWo = existing;
+  $('woTitle').textContent = existing ? `Edit workout · ${longDate(existing.date)}` : 'Workout';
+  $('woDateRow').hidden = !!existing; // editing keeps the day it was logged on
   $('woDate').value = existing?.date ?? today(); $('woRows').innerHTML = '';
   (rows.length ? rows : [{}]).forEach(addRow);
   $('woDlg').showModal();
@@ -1366,7 +1370,8 @@ $('todayCircuit').onclick = () => { openCardio(); $('cDate').value = viewDate; s
 let editingCardio = null;
 function openCardio(c = null) {
   editingCardio = c; planned = null; $('cLater').hidden = true;
-  $('cardioTitle').textContent = c ? 'Edit cardio' : 'Log cardio';
+  $('cardioTitle').textContent = c ? `Edit cardio · ${longDate(c.date)}` : 'Log cardio';
+  $('cDateRow').hidden = !!c;
   const known = !c || ACTIVITIES.some(([v]) => v === c.type);
   setRadio('cAct', !c ? '' : known ? c.type : 'Other'); $('cOther').value = known ? '' : c.type;
   setRadio('cStyle', c?.style); setRadio('cDiff', c?.difficulty);
@@ -1626,10 +1631,11 @@ async function lookUpOnline(query) {
 let foodPick = null, foodSearchNo = 0;
 function showFoodForm(pick, name, asked = {}) {
   foodPick = pick;
-  $('foodForm').hidden = false; $('fPortionRow').hidden = !pick;
-  $('fName').value = name;
+  $('foodForm').hidden = false; $('fPortionRow').hidden = !pick; $('fAmountRow').hidden = !!pick;
+  $('foodSave').textContent = !pick ? 'Save for later' : pick.own ? 'Save changes' : 'Save to My foods';
+  $('fName').value = name; $('fAmount').value = '';
   for (const [, id] of MACROS) $(id).value = '';
-  if (!pick) { $('foodResults').innerHTML = ''; $('foodMsg').textContent = 'Use the numbers on the label.'; return $('fKcal').focus(); }
+  if (!pick) { $('foodResults').innerHTML = ''; $('foodMsg').textContent = 'Enter the numbers for one serving. It stays in My foods for next time.'; return $(name ? 'fKcal' : 'fName').focus(); }
   const { i, qty } = pickPortion(pick.portions, asked);
   $('fPortion').innerHTML = pick.portions.map((p, n) => `<option value="${n}">${esc(p.label)}${p.grams === 1 || !pick.weighed ? '' : ` (${Math.round(p.grams)} g)`}</option>`).join('');
   $('fPortion').value = i; $('fQty').value = qty;
@@ -1642,27 +1648,46 @@ function fillMacros() {
 $('fQty').oninput = $('fPortion').onchange = fillMacros;
 function showFoods(foods, onPick) {
   $('foodForm').hidden = true;
-  $('foodResults').innerHTML = foods.map((f, i) => `<button type="button" class="extra" data-f="${i}"><span><b>${esc(f.name)}</b>${esc(f.sub)}</span></button>`).join('');
+  $('foodResults').innerHTML = foods.map((f, i) => {
+    const pick = `<button type="button" class="extra" data-f="${i}"><span><b>${f.own ? '★ ' : ''}${esc(f.name)}</b>${esc(f.sub)}</span></button>`;
+    return f.own ? `<div class="own">${pick}<button type="button" class="x" data-own="${esc(f.own)}" aria-label="Remove ${esc(f.name)} from My foods">✕</button></div>` : pick;
+  }).join('');
+  $('foodResults').querySelectorAll('[data-own]').forEach(b => b.onclick = () => { removeItem('myFoods', b.dataset.own, 'saved food'); if (!data.myFoods.some(f => f.id === b.dataset.own)) startFoods(); });
   $('foodResults').querySelectorAll('[data-f]').forEach(b => b.onclick = () => onPick(foods[+b.dataset.f]));
 }
 $('addFood').onclick = () => {
   foodSearchNo++; // a lookup still running from last time must not land here
   $('foodDlgTitle').textContent = `Add food · ${viewDate === today() ? 'today' : longDate(viewDate)}`;
   $('foodText').value = ''; $('foodKey').value = localStorage.getItem(FOOD_KEY) ?? '';
-  const recent = [...new Map(data.food.map(f => [`${f.name}|${f.amount}`, f])).values()].slice(-8).reverse(); // one tap, no lookup
-  $('foodMsg').textContent = recent.length ? 'Or add something you had before:' : '';
-  showFoods(recent.map(f => ({ ...f, sub: [f.amount, `${commas(f.kcal)} kcal`].filter(Boolean).join(' · ') })), f => addFood(f));
-  $('foodOnline').hidden = true;
+  startFoods();
   $('foodDlg').showModal(); $('foodText').focus();
   loadFoods().catch(() => {}); // get it ready while they type
 };
+// What shows before a search: saved foods, then the last few eaten.
+function startFoods(note = '') {
+  const sub = f => [f.amount, `${commas(f.kcal)} kcal`].filter(Boolean).join(' · ');
+  const own = [...data.myFoods].sort((a, b) => a.name.localeCompare(b.name));
+  const recent = [...new Map(data.food.filter(f => !own.some(o => same(o.name, f.name))).map(f => [`${f.name}|${f.amount}`, f])).values()].slice(-8).reverse(); // one tap, no lookup
+  $('foodMsg').textContent = [note, own.length ? '★ My foods, then what you had lately:' : recent.length ? 'Or add something you had before:' : ''].filter(Boolean).join(' ');
+  showFoods([...own.map(f => ({ ...ownFood(f), sub: sub(f) })), ...recent.map(f => ({ ...f, sub: sub(f) }))], f => {
+    if (!f.own) return addFood(f);
+    showFoodForm(f, f.name, { query: '' }); $('foodMsg').textContent = 'Check the amount, then add it.';
+  });
+  $('foodOnline').hidden = true;
+}
+// One entry per name: saving it again replaces the numbers.
+function saveOwn({ name, amount, kcal, protein, carbs, fat }) {
+  const fields = { name, amount, kcal, protein, carbs, fat, updated: Date.now() };
+  const old = data.myFoods.find(f => f.id === foodPick?.own) ?? data.myFoods.find(f => same(f.name, name));
+  if (old) Object.assign(old, fields); else data.myFoods.push({ id: uid(), ...fields });
+}
 function addFood({ name, amount, kcal, protein, carbs, fat }) {
   data.food.push({ id: uid(), date: viewDate, name, amount, kcal, protein, carbs, fat, updated: Date.now() });
   $('foodDlg').close(); save();
 }
 $('foodManual').onclick = () => { foodSearchNo++; showFoodForm(null, $('foodText').value.trim()); };
 $('foodKey').onchange = () => { const k = $('foodKey').value.trim(); k ? localStorage.setItem(FOOD_KEY, k) : localStorage.removeItem(FOOD_KEY); };
-const SOURCES = { M: 'chain menu, 2017–18', U: 'USDA', B: 'USDA packaged foods', O: 'Open Food Facts, check the label' };
+const SOURCES = { Y: 'My foods', M: 'chain menu, 2017–18', U: 'USDA', B: 'USDA packaged foods', O: 'Open Food Facts, check the label' };
 function showMatches(foods, asked, note) {
   const label = f => f.brand ? `${f.name} (${f.brand})` : f.name;
   const open = f => { // the rest stay listed underneath in case it's the wrong one
@@ -1684,6 +1709,7 @@ async function searchFood(online) {
   let foods = [], asked = parsed, failed = false;
   if (!online) try { ({ foods, asked } = findFoods(await loadFoods(), text, parsed)); } catch { failed = true; }
   if (no !== foodSearchNo) return;
+  if (!online) ({ foods, asked } = withOwn(data.myFoods, foods, text, parsed, asked));
   if (online || !foods[0]?.full) try {
     const more = await lookUpOnline(parsed.query);
     foods = online ? more : [...foods, ...more].sort((a, b) => b.full - a.full || b.score - a.score);
@@ -1693,14 +1719,27 @@ async function searchFood(online) {
   if (no !== foodSearchNo) return;
   $('foodOnline').hidden = online;
   if (foods.length) showMatches(foods, asked, 'Best match.');
-  else $('foodMsg').textContent = failed ? "Couldn't look it up. Check your connection or try again later, or type it in yourself." : 'Nothing found. Try simpler words, or type it in yourself.';
+  else $('foodMsg').textContent = failed ? "Couldn't look it up. Check your connection or try again later, or tap + New food to enter it yourself." : 'Nothing found. Try simpler words, or tap + New food to enter it yourself.';
 }
 $('foodSearch').onsubmit = ev => { ev.preventDefault(); searchFood(false); };
 $('foodOnline').onclick = () => searchFood(true);
+function readFood() {
+  const m = Object.fromEntries(MACROS.map(([k, id]) => [k, Math.max(0, Number($(id).value) || 0)]));
+  return { name: $('fName').value.trim(), amount: foodPick ? amountText($('fQty').value || 0, foodPick.portions[$('fPortion').value].label) : $('fAmount').value.trim(), ...m };
+}
+const foodReady = () => { $('fName').value = $('fName').value.trim(); return $('foodForm').reportValidity(); };
 $('foodForm').onsubmit = ev => {
   ev.preventDefault();
-  const m = Object.fromEntries(MACROS.map(([k, id]) => [k, Math.max(0, Number($(id).value) || 0)]));
-  addFood({ name: $('fName').value.trim(), amount: foodPick ? amountText($('fQty').value || 0, foodPick.portions[$('fPortion').value].label) : '', ...m });
+  if (!foodReady()) return;
+  const f = readFood();
+  if (!foodPick) saveOwn(f);
+  addFood(f);
+};
+$('foodSave').onclick = () => {
+  if (!foodReady()) return;
+  const f = readFood(), n = foodPick?.own ? Number($('fQty').value) || 1 : 1; // changes to a saved food are kept per serving
+  if (foodPick?.own) { f.amount = foodPick.portions[0].label; for (const [k] of MACROS) f[k] = Math.round(f[k] / n); }
+  saveOwn(f); save(); $('foodText').value = ''; startFoods(`Saved ${f.name}.`);
 };
 
 // ---------- safety ----------
