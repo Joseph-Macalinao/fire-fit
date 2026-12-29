@@ -318,7 +318,7 @@ console.log('plan / shin / caffeine tests passed');
   for (const n of GROUPS.flatMap(g => g.exercises)) assert.equal(findExercise(n)?.name, n); // the plan's own names win
   for (const e of EXERCISES) {
     assert.ok(e.group === '' || GROUPS.some(g => g.id === e.group), e.name);
-    for (const m of `${e.main} ${e.help}`.split(' ').filter(Boolean)) assert.ok(MUSCLES[m], `${e.name}: ${m}`);
+    for (const m of `${e.main} ${e.help}`.split(' ').filter(Boolean)) assert.ok(MUSCLES[m] || m === 'shoulders' || m === 'traps', `${e.name}: ${m}`); // these two are split into parts later
     const kcal = exerciseKcal({ name: e.name, group: e.group, sets: 1, reps: '10', weight: 50 }, 190); assert.ok(kcal > 0 && kcal < 130, `${e.name}: ${kcal}`);
   }
   assert.equal(EXERCISES[86].name, GROUPS.at(-1).exercises.at(-1)); // COMMON in exercises.js
@@ -367,7 +367,7 @@ console.log('plan / shin / caffeine tests passed');
 
 // muscle readiness
 {
-  const { muscleStatus, GROUPS, MUSCLES } = await import('./logic.js');
+  const { muscleStatus, GROUPS, MUSCLES, groupOf } = await import('./logic.js');
   const status = (exs, today = '2026-12-28') => muscleStatus([{ date: '2026-12-28', exercises: exs }], [], today);
   const bench = sets => [{ name: 'Bench press', group: 'push', sets }];
   assert.ok(Object.values(muscleStatus([], [], '2026-12-28')).every(m => m.status === 'fresh'));
@@ -378,9 +378,15 @@ console.log('plan / shin / caffeine tests passed');
   // every exercise in the library lights something up
   for (const g of GROUPS) for (const name of g.exercises) assert.ok(Object.values(status([{ name, group: g.id, sets: 4 }])).some(m => m.sets >= 4), name);
   const hits = name => Object.entries(status([{ name, group: 'x', sets: 4 }])).filter(([, m]) => m.sets === 4).map(([k]) => k);
-  assert.deepEqual(hits('Rower intervals'), ['lats']); assert.deepEqual(hits('Hanging leg raise'), ['abs']); assert.deepEqual(hits('Hammer curls'), ['biceps']);
+  assert.deepEqual(hits('Rower intervals'), ['midback', 'lats']); assert.deepEqual(hits('Hanging leg raise'), ['abs']); assert.deepEqual(hits('Hammer curls'), ['biceps']);
   const { vitruvianSVG } = await import('./technique.js');
-  const svg = vitruvianSVG(muscleStatus([], [], '2026-12-28')); assert.ok(!/undefined|NaN/.test(svg)); assert.equal(Object.keys(MUSCLES).length, 13);
+  const svg = vitruvianSVG(muscleStatus([], [], '2026-12-28')); assert.ok(!/undefined|NaN/.test(svg)); for (const m of Object.keys(MUSCLES)) assert.ok(svg.includes(`data-m="${m}"`), m); // all of them can be seen and tapped
+  // parts trained separately are counted separately
+  for (const [name, main] of Object.entries({ 'Lateral raises': 'sidedelt', 'Rear delt fly': 'reardelt midback', 'Overhead press': 'frontdelt', 'Incline DB press': 'upperchest', 'Bench press': 'chest', 'Barbell shrugs': 'uppertraps', 'Upright row': 'sidedelt uppertraps',
+    'Barbell row': 'midback lats', 'Pull-ups': 'lats', 'Side plank': 'obliques', 'Hip adduction machine': 'adductors', 'Hip abduction machine': 'sideglutes', 'Copenhagen plank': 'obliques adductors', 'Smith machine behind the back shrug': 'uppertraps' }))
+    assert.deepEqual(Object.entries(status([{ name, group: groupOf(name), sets: 4 }])).filter(([, m]) => m.sets === 4).map(([k]) => k).sort(), main.split(' ').sort(), name);
+  // the plan's first Monday used to turn "traps" red through rows and carries added together
+  const monday = status([{ name: 'Row', group: 'pull', sets: 4 }, { name: 'Farmer carry', group: 'carry', sets: 4 }]); assert.equal(monday.uppertraps.status, 'ok'); assert.equal(monday.midback.status, 'ok');
   console.log('muscle tests passed');
 }
 
@@ -555,7 +561,7 @@ console.log('plan / shin / caffeine tests passed');
 // lifts by muscle
 {
   const { MUSCLES, MUSCLE_GROUPS, exercisesFor, nextSets } = await import('./logic.js');
-  for (const m of Object.keys(MUSCLES)) { const l = exercisesFor([m]); assert.ok(l.length >= 12 && l.every(e => e.main.includes(m) && e.group !== 'cardio'), m); }
+  for (const m of Object.keys(MUSCLES)) { const l = exercisesFor([m]); assert.ok(l.length >= 4 && l.every(e => e.main.includes(m) && e.group !== 'cardio'), m); }
   for (const ms of Object.values(MUSCLE_GROUPS)) for (const m of ms.split(' ')) { assert.ok(m in MUSCLES); // every muscle of a group is on the first page
     assert.ok(exercisesFor(ms.split(' ')).slice(0, 12).filter(e => e.main.includes(m)).length >= 2, m); }
   const names = (...a) => exercisesFor(...a).map(e => e.name);

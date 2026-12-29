@@ -1,4 +1,4 @@
-import { GROUPS, groupOf } from './logic.js?v=17';
+import { GROUPS, groupOf } from './logic.js?v=18';
 
 // How-to cards: a side-view stick-figure drawing (start -> finish) plus coaching cues.
 // Poses are joint points in a 120-wide frame, ground at y=112: h head, s shoulder, p hip,
@@ -449,12 +449,15 @@ export function vitruvianSVG(status) {
   const el = (cx, cy, rx, ry) => `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}"/>`;
   const both = half => half + `<g transform="translate(200 0) scale(-1 1)">${half}</g>`;
   const figure = (back, label, x) => {
-    const arm = `<path d="M116 52H172V63H116Z" class="skin"/>${el(180, 57.5, 7, 4)}` + m(back ? 'triceps' : 'biceps', el(141, 57.5, 12, 6.5)) + m('forearms', el(164, 57.5, 10, 5));
-    const leg = `<path d="M101 112H119L114 184H106Z" class="skin"/>${el(112, 187, 7, 3.5)}` + m(back ? 'hamstrings' : 'quads', el(110, 134, 8.5, 18)) + m('calves', el(110, 168, 6, 14));
+    const path = (id, d) => m(id, `<path d="${d}"/>`);
+    const arm = `<path d="M116 52H172V63H116Z" class="skin"/>${el(180, 57.5, 7, 4)}` + m(back ? 'triceps' : 'biceps', el(143, 57.5, 10.5, 6.5)) + m('forearms', el(164.5, 57.5, 9.5, 5));
+    const leg = `<path d="M101 112H119L114 184H106Z" class="skin"/>${el(112, 187, 7, 3.5)}` + m('calves', el(110, 168, 6, 14))
+      + (back ? m('hamstrings', el(110, 138, 8, 15)) : m('quads', el(113.4, 134, 5.6, 18)) + path('adductors', 'M101.2 116L107 119Q106 134 108.4 148L103.4 153Z'));
     const limbs = both(`<g opacity=".4"><g transform="rotate(-24 118 57)">${arm}</g><g transform="rotate(-24 108 114)">${leg}</g></g>${arm}${leg}`);
-    const torso = both(m('traps', '<path d="M100 42H104L118 51H100Z"/>') + m('shoulders', el(121, 58, 9, 8)) + (back
-      ? m('lats', '<path d="M100.7 54H115L118 68L109 94L100.7 86Z"/>') + m('lowerback', '<path d="M100.7 89L108 96L110 106H100.7Z"/>') + m('glutes', el(109, 114, 8.3, 8))
-      : m('chest', '<path d="M100.7 54H113Q119 66 113 73Q106 77 100.7 72Z"/>') + m('abs', '<path d="M100.7 77L113 77L110 96L111 110L100.7 116Z"/>')));
+    const torso = both(path('uppertraps', 'M100 41H104L117 50.5L112 52H100Z') + path('sidedelt', 'M114 57Q115 49 123 49Q131 49.5 132.5 57Z') + path(back ? 'reardelt' : 'frontdelt', 'M114 58.2H132.5Q130 66.5 122 66.5Q115 65.5 114 58.2Z') + (back
+      ? path('midback', 'M100.7 53.5H112.5L107 66L100.7 82Z') + path('lats', 'M113 56L116 67L117.5 69L109 94L101.2 84L108 67Z') + path('lowerback', 'M100.7 86L108.5 95.5L109.5 104L100.7 106Z')
+        + m('glutes', el(108, 115, 7.2, 7.5)) + path('sideglutes', 'M107 106L111 103.5Q118.5 105 119 116L116.5 118Q116 108.5 107 106Z')
+      : path('upperchest', 'M100.7 53.5H112.7L113.2 60L100.7 62Z') + path('chest', 'M100.7 63.3L113.4 61.3Q116.5 67 113 73Q106 77 100.7 72Z') + path('abs', 'M100.7 77.5H107.3L106.8 96L107.5 111L100.7 116Z') + path('obliques', 'M108.6 77.3L115.3 74L111.8 93L114.5 110L108.8 111.5L108.1 96Z')));
     return `<g transform="translate(${x} 0)"><rect x="13" y="18" width="174" height="174" class="frame"/><circle cx="100" cy="103" r="91" class="frame"/>
       <g class="skin"><circle cx="100" cy="29" r="11"/><path d="M95 38H105V46H95ZM82 52H118L112 92L118 118H82L88 92Z"/>${limbs}${torso}</g><text x="100" y="208" text-anchor="middle">${label}</text></g>`;
   };

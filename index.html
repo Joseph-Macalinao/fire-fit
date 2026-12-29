@@ -258,7 +258,8 @@
   .muscles .frame { fill:none; stroke:#4a4a52; } .muscles .skin { fill:#3a3a42; }
   .muscles .m-fresh { fill:#22b04a; } .muscles .m-ok { fill:#e8b923; } .muscles .m-rest { fill:#d93a3a; } .muscles svg [class^=m-] { stroke:var(--card); }
   .muscles [data-m] { cursor:pointer; }
-  #pickMuscles { margin-top:8px; padding-top:8px; border-top:1px solid var(--line); } #pickMuscles i { width:8px; height:8px; border-radius:50%; }
+  #pickDlg #pickMuscles .chip span { padding:5px 8px; font-size:.72rem; gap:4px; }
+  #pickMuscles { gap:5px; margin-top:8px; padding-top:8px; border-top:1px solid var(--line); } #pickMuscles i { width:8px; height:8px; border-radius:50%; }
   #pickDlg .m-fresh { background:#22b04a; } #pickDlg .m-ok { background:#e8b923; } #pickDlg .m-rest { background:#d93a3a; }
   .pick { display:flex; align-items:center; gap:10px; padding:8px 2px; border-bottom:1px solid var(--line); } .pick label { flex:1; display:flex; flex-direction:row; align-items:center; gap:10px; cursor:pointer; color:var(--text); font-size:.92rem; }
   .pick input { width:20px; height:20px; flex:none; margin:0; } .pick small { display:block; color:var(--muted); font-weight:400; }
@@ -643,11 +644,11 @@
 </dialog>
 
 <script type="module">
-import { parseValue, formatValue, progress, trend, merge, GROUPS, groupOf, weekStart, MUSCLE_GROUPS, exercisesFor, nextSets, energyBalance, ownFood, withOwn, buildCircuit, swapMove, circuitText, recommend, suggestSession, parseDuration, pace, cardioWeeks, exerciseSeries, sinceStart, advise, outlook, summarizeSets, setsText, WEEK_PLAN, planFor, shinStatus, caffeineCheck, PROTEIN, periodStats, planSlot, varyDay, muscleStatus, MUSCLES, parseFood, fromUSDA, fromOFF, pickPortion, portionMacros, foodTotals } from './logic.js?v=17';
+import { parseValue, formatValue, progress, trend, merge, GROUPS, groupOf, weekStart, MUSCLE_GROUPS, exercisesFor, nextSets, energyBalance, ownFood, withOwn, buildCircuit, swapMove, circuitText, recommend, suggestSession, parseDuration, pace, cardioWeeks, exerciseSeries, sinceStart, advise, outlook, summarizeSets, setsText, WEEK_PLAN, planFor, shinStatus, caffeineCheck, PROTEIN, periodStats, planSlot, varyDay, muscleStatus, MUSCLES, parseFood, fromUSDA, fromOFF, pickPortion, portionMacros, foodTotals } from './logic.js?v=18';
 import { estimateKcal, exerciseKcal, moveOf, restKcal, movingKcal, DAILY_STEPS, parseHeight, entryOf, toField, toSaved, fitReps } from './calories.js?v=10';
 import { EXERCISES, closestExercise, suggestExercises } from './exercises.js?v=1';
 import { parseFoods, buildIndex, searchFoods, findFoods } from './foodsearch.js?v=1';
-import { howTo, figureSVG, alternatives, vitruvianSVG } from './technique.js?v=14';
+import { howTo, figureSVG, alternatives, vitruvianSVG } from './technique.js?v=15';
 // Raise a file's v= number when it changes, or browsers may pair this page with an old cached copy and break.
 
 const KEY = 'fireFitTracker', TOKEN_KEY = 'fireFitToken', GIST_KEY = 'fireFitGist';

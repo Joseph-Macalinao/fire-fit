@@ -150,8 +150,11 @@ export function periodStats(workouts, cardio, from, to, workoutKcal, cardioKcal)
 }
 
 // ---------- muscle readiness ----------
-export const MUSCLES = { chest: 'Chest', shoulders: 'Shoulders', biceps: 'Biceps', triceps: 'Triceps', forearms: 'Forearms', abs: 'Core', traps: 'Traps', lats: 'Back',
-  lowerback: 'Lower back', glutes: 'Glutes', quads: 'Quads', hamstrings: 'Hamstrings', calves: 'Calves' };
+export const MUSCLES = { upperchest: 'Upper chest', chest: 'Chest', frontdelt: 'Front delts', sidedelt: 'Side delts', reardelt: 'Rear delts', biceps: 'Biceps', triceps: 'Triceps', forearms: 'Forearms',
+  uppertraps: 'Upper traps', midback: 'Mid back', lats: 'Lats', lowerback: 'Lower back', abs: 'Abs', obliques: 'Obliques',
+  glutes: 'Glutes', sideglutes: 'Side glutes', adductors: 'Inner thighs', quads: 'Quads', hamstrings: 'Hamstrings', calves: 'Calves' };
+// The exercise list and the patterns below name whole areas (chest, shoulders, lats, traps, abs, quads, glutes); SPLIT turns
+// those into the parts above.
 // [name pattern, muscles worked fully, muscles that help (count half)]. First match wins.
 const WORKS = [
   [/leg raise|knee raise|plank|pallof|ab wheel|dead bug|hollow|twist|crunch|bird dog|sit-?up/i, 'abs', ''],
@@ -165,16 +168,32 @@ const WORKS = [
 ];
 const GROUP_WORKS = { legs: ['quads glutes', 'hamstrings'], hinge: ['hamstrings glutes', 'lowerback traps'], push: ['chest', 'triceps shoulders'], pull: ['lats', 'biceps traps'],
   core: ['abs', ''], carry: ['forearms traps', 'abs'] };
+// Area: [name pattern, part worked, parts that help]. First match wins; the last one is the default.
+const SPLIT = {
+  shoulders: [[/upright/i, 'sidedelt', ''], [/rear|reverse|face pull|pull apart|back fl|bent.?over|\brow|\bY\b|rotation|cuban/i, 'reardelt', ''], [/lateral|side.*raise|power partial|scaption|iron cross|crucifix/i, 'sidedelt', ''], [/front.*raise/i, 'frontdelt', ''], [/./, 'frontdelt', 'sidedelt']],
+  traps: [[/^(?!middle back).*(upright|shrug)/i, 'uppertraps', ''], [/\brow|middle back|pull-?(up|down)|\bchin|scap|face pull|rear|reverse|\bY\b|pull apart/i, 'midback', ''], [/./, 'uppertraps', '']],
+  lats: [[/^(?!middle back).*(upright|shrug)/i, 'uppertraps', ''], [/\brow|middle back/i, 'lats midback', ''], [/./, 'lats', '']],
+  chest: [[/incline (?!push)|low.to.high|low cable|landmine|reverse-grip|(decline|elevated|pike) push/i, 'upperchest', 'chest'], [/decline|dip|fly|pec deck|crossover|pullover/i, 'chest', ''], [/./, 'chest', 'upperchest']],
+  abs: [[/bicycle|windshield|cross-body|elbow to knee/i, 'abs obliques', ''], [/copenhagen/i, 'obliques adductors', ''], [/oblique|twist|side (plank|bend|bridge|jack)|chop|rotation|pallof|suitcase|heel t|sledgehammer|judo|side to side/i, 'obliques', 'abs'], [/./, 'abs', '']],
+  quads: [[/adduct|groin|copenhagen/i, 'adductors', ''], [/cossack|(lateral|side) lunge|sumo|wide|pli[eé]/i, 'quads', 'adductors'], [/./, 'quads', '']],
+  glutes: [[/abduct|band walk|monster|clam|hydrant|side leg/i, 'sideglutes', ''], [/curtsy|lateral|skat|single-leg|one-leg/i, 'glutes', 'sideglutes'], [/./, 'glutes', '']],
+};
+const parts = (name, area) => SPLIT[area]?.find(([re]) => re.test(name)).slice(1).map(s => s.split(' ').filter(Boolean)) ?? [[area], []];
 const worked = (name, group) => {
   const e = findExercise(name); // the list says which muscles for most exercises; the plan's own ones use the patterns above
-  return e?.main ? [e.main, e.help] : WORKS.find(([re]) => re.test(name))?.slice(1) ?? GROUP_WORKS[group] ?? ['', ''];
+  const [main, help] = (e?.main ? [e.main, e.help] : WORKS.find(([re]) => re.test(name))?.slice(1) ?? GROUP_WORKS[group] ?? ['', '']).map(s => s.split(' ').filter(Boolean));
+  const pulling = main.some(a => a === 'lats' || a === 'biceps');
+  const full = new Set(main.flatMap(a => parts(name, a)[0]));
+  const half = new Set([...main.flatMap(a => parts(name, a)[1]), ...help.flatMap(a => a === 'shoulders' ? pulling ? 'reardelt' : 'frontdelt' : a === 'traps' && pulling ? 'midback' : parts(name, a).flat())].filter(m => !full.has(m)));
+  return [[...full], [...half]];
 };
-export const MUSCLE_GROUPS = { Push: 'chest shoulders triceps', Pull: 'lats traps biceps', Arms: 'biceps triceps forearms', Legs: 'quads hamstrings glutes calves', Core: 'abs lowerback' };
+export const MUSCLE_GROUPS = { Push: 'chest upperchest frontdelt sidedelt triceps', Pull: 'lats midback uppertraps reardelt biceps', Shoulders: 'frontdelt sidedelt reardelt', Arms: 'biceps triceps forearms',
+  Legs: 'quads hamstrings glutes sideglutes adductors calves', Core: 'abs obliques lowerback' };
 // Lifts that mainly work any of the muscles, best known first, taking turns between the muscles so each gets its share.
 export function exercisesFor(muscles, { avoid = [], shinPain = false } = {}) {
   const out = new Map(), no = new Set(avoid.map(norm));
   const all = EXERCISES.filter(e => e.group !== 'cardio' && !no.has(norm(e.name)) && !(shinPain && JARRING.test(e.name)))
-    .map(e => { const [main, help] = worked(e.name, e.group); return { name: e.name, group: e.group, main: main.split(' ').filter(Boolean), help: help.split(' ').filter(Boolean) }; });
+    .map(e => { const [main, help] = worked(e.name, e.group); return { name: e.name, group: e.group, main, help }; });
   const lists = muscles.map(m => all.filter(e => e.main.includes(m)));
   for (let i = 0; lists.some(l => i < l.length); i++) for (const l of lists) if (l[i]) out.set(l[i].name, l[i]);
   return [...out.values()];
@@ -185,7 +204,7 @@ export function muscleStatus(workouts, cardio, today) {
   const out = Object.fromEntries(Object.keys(MUSCLES).map(m => [m, { sets: 0, recent: 0, last: null }]));
   const add = (date, [main, help], sets) => {
     if (date > today || date <= shift(today, -7)) return;
-    for (const [list, share] of [[main, 1], [help, 0.5]]) for (const m of list.split(' ').filter(Boolean)) {
+    for (const [list, share] of [[main, 1], [help, 0.5]]) for (const m of list) {
       const o = out[m];
       o.sets += sets * share;
       if (date >= shift(today, -1)) o.recent += sets * share;
@@ -337,8 +356,8 @@ export function planFor(dateStr, settings, shin, { day, week } = { day: weekday(
 
 // ---------- varying the plan ----------
 const LOW_IMPACT = ['Bike', 'Rower', 'Assault bike']; // kind to shins
-const FOCUS = { chest: ['DB bench press', 'Incline DB press'], shoulders: ['Lateral raises', 'DB shoulder press'], biceps: ['Bicep curls', 'Hammer curls'], triceps: ['Tricep pushdown', 'Skull crushers'],
-  abs: ['Cable crunch', 'Hanging knee raise', 'Pallof press'], lats: ['Lat pulldown', 'Seated cable row'], lowerback: ['Back extension'], glutes: ['Hip thrust', 'Glute bridge'],
+const FOCUS = { chest: ['DB bench press'], upperchest: ['Incline DB press', 'Incline bench press'], frontdelt: ['DB shoulder press'], sidedelt: ['Lateral raises'], reardelt: ['Rear delt fly', 'Face pulls'], biceps: ['Bicep curls', 'Hammer curls'], triceps: ['Tricep pushdown', 'Skull crushers'],
+  abs: ['Cable crunch', 'Hanging knee raise'], obliques: ['Pallof press', 'Russian twist'], lats: ['Lat pulldown'], midback: ['Seated cable row'], lowerback: ['Back extension'], glutes: ['Hip thrust', 'Glute bridge'],
   quads: ['Leg extension', 'Goblet squat'], hamstrings: ['Hamstring curl'], calves: ['Calf raises'] };
 // Fits a plan day to what was logged before it (today's own log is ignored so the plan can't change mid-workout):
 // the main lift, unless it was done in the last 10 days, then the version done longest ago; nothing that hits a muscle
@@ -352,7 +371,7 @@ export function varyDay(p, date, workouts, cardio, { avoid = [], taken = [], shi
   for (const w of ws) for (const x of w.exercises) saw(x.name, w.date);
   for (const c of cs) { saw(c.type, c.date); for (const m of c.moves ?? []) saw(m.name, c.date); }
   const oldest = names => [...names].sort((a, b) => (lastDone[norm(a)] ?? '').localeCompare(lastDone[norm(b)] ?? ''))[0];
-  const mains = name => worked(name, groupOf(name))[0].split(' ').filter(Boolean);
+  const mains = name => worked(name, groupOf(name))[0];
   const used = new Set([...avoid, ...taken].map(norm)), covered = new Set(taken.flatMap(mains)), free = name => !used.has(norm(name));
   const choose = (it, name, extra) => { used.add(norm(name)); mains(name).forEach(m => covered.add(m));
     return name === it.name ? { ...it, ...extra } : { ...it, name, group: groupOf(name) ?? it.group, reps: fitReps(name, it.group, it.reps), startWeight: undefined, ...extra }; };
@@ -410,7 +429,7 @@ function pickMove(slot, workouts, cardio, date, { taken = [], avoid = [], shinPa
   for (const w of workouts) for (const x of w.exercises) saw(x.name, w.date);
   for (const c of cardio) for (const m of c.moves ?? []) saw(m.name, c.date);
   const all = Object.keys(CIRCUIT[slot]).filter(n => !out.has(norm(n)) && !(shinPain && JARRING.test(n)) && (sled || !/sled p/i.test(n)));
-  const rested = all.filter(n => !worked(n, groupOf(n))[0].split(' ').some(m => status[m]?.status === 'rest'));
+  const rested = all.filter(n => !worked(n, groupOf(n))[0].some(m => status[m]?.status === 'rest'));
   const name = (rested.length ? rested : all).map(n => [n, last[norm(n)] ?? '', random()]).sort((a, b) => a[1].localeCompare(b[1]) || a[2] - b[2])[0]?.[0];
   if (!name) return null;
   const before = [...cardio].sort((a, b) => b.date.localeCompare(a.date)).flatMap(c => c.moves ?? []).find(m => norm(m.name) === norm(name)); // your numbers from the last circuit
