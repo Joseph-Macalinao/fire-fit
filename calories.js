@@ -129,19 +129,21 @@ function setKcal(move, reps, lb, body, assisted) {
 const exerciseRaw = (x, body) => {
   const move = moveOf(x.name ?? '', x.group), assisted = /assist/i.test(x.name ?? '');
   const sets = x.setList?.length ? x.setList : Array(Math.min(100, Math.max(1, Math.round(x.sets) || 1))).fill(x);
-  return sets.reduce((sum, s) => sum + body.perSet + setKcal(move, s.reps, s.weight, body, assisted), 0);
+  return sets.reduce((sum, s) => sum + body.perSet + setKcal(move, s.reps, s.weight, body, assisted), 0) * (x.group === 'cardio' ? CARDIO_SHARE : 1);
 };
 export const exerciseKcal = (x, lb, p = {}, date) => Math.round(exerciseRaw(x, bodyOf(lb, p, date)));
 
 // ---------- cardio ----------
-// METs at easy / moderate / all-out effort. First match wins.
+// Cardio is kept low on purpose: every estimate below is cut by a quarter. Calories typed in by hand are not touched.
+export const CARDIO_SHARE = 0.75;
+// METs at easy / hard / all-out effort (ratings 1, 3 and 5). First match wins.
 const METS = [[/stair|step ?mill/i, 6.8, 9.3, 12], [/assault|air bike|fan bike/i, 5, 8, 14], [/spin/i, 6.8, 9, 12], [/bike|cycl/i, 4, 6.8, 12], [/row(er|ing)?\b/i, 5, 7.3, 14], [/ski erg/i, 6.8, 10.5, 16], [/swim/i, 5.3, 6.8, 10.5], [/elliptical/i, 4, 5.5, 9],
   [/jump rope|skipping/i, 8, 11, 12.5], [/sled/i, 6, 8.5, 12], [/circuit|crossfit|wod/i, 3.5, 6, 9], [/hiit|interval|tabata/i, 6, 8, 11], [/yoga/i, 2, 2.5, 4], [/pilates/i, 1.8, 2.8, 4], [/stretch|mobility/i, 2, 2.3, 2.8], [/\bspar|\bring\b/i, 6, 7.8, 12.3], [/box|heavy bag/i, 5.8, 7.8, 10.8], [/kickbox|martial|karate|jiu|bjj|judo|mma/i, 5.3, 7.3, 10.3], [/wrestl/i, 5, 6, 8],
   [/basketball/i, 5, 7.5, 9], [/soccer/i, 5, 7, 9.5], [/football|rugby/i, 4, 8, 8.5], [/racquet|squash/i, 6, 7, 10], [/pickleball/i, 3.5, 4.5, 6], [/tennis/i, 5, 6.8, 8], [/volleyball/i, 3, 4, 6], [/baseball|softball/i, 4, 5, 6], [/hockey|lacrosse/i, 6, 8, 10], [/golf/i, 3.5, 4.5, 5.5], [/climb|boulder/i, 5, 6.5, 8.8], [/skat/i, 5.5, 7.5, 12], [/danc|zumba/i, 4.8, 6.5, 8], [/hose|fire|drill/i, 6.8, 8, 9]];
 const DEFAULT_METS = [4, 5.5, 8];
 // effort 1 (easy) to 5 (all-out): what you rated it, else a guess from the session type
-const effortOf = c => c.difficulty || { Easy: 1, Long: 2, Steady: 2.5, Tempo: 3.5, Intervals: 3, HIIT: 4 }[c.style] || 2.5;
-const between = (e, [lo, mid, hi]) => e <= 2.5 ? lo + (mid - lo) * (e - 1) / 1.5 : mid + (hi - mid) * (e - 2.5) / 2.5;
+const effortOf = c => c.difficulty || { Easy: 1, Long: 1.5, Steady: 2, Tempo: 3, Intervals: 2, HIIT: 3 }[c.style] || 2; // intervals average out with their easy minutes
+const between = (e, [lo, mid, hi]) => e <= 3 ? lo + (mid - lo) * (e - 1) / 2 : mid + (hi - mid) * (e - 3) / 2;
 
 function cardioRaw(c, lb, p) {
   const body = bodyOf(lb, p, c.date), { kg } = body, hours = (c.seconds || 0) / 3600, type = c.type ?? '';
@@ -162,8 +164,8 @@ function cardioRaw(c, lb, p) {
     if (watts) return net(4 * W_TO_KCAL_H * watts + 1.714 * lb);
   }
   const age = ageOn(p, c.date);
-  if (c.hr >= 90 && age && p.sex) // reliable for steady work above a light effort
-    return net((p.sex === 'm' ? -55.0969 + 0.6309 * c.hr + 0.1988 * kg + 0.2017 * age : -20.4022 + 0.4472 * c.hr - 0.1263 * kg + 0.074 * age) / 4.184 * 60);
+  if (c.hr >= 90 && age && p.sex) // heart rate reads high for intervals, heat and stress, so it can only lower the estimate
+    return Math.min(cardioRaw({ ...c, hr: null }, lb, p), net((p.sex === 'm' ? -55.0969 + 0.6309 * c.hr + 0.1988 * kg + 0.2017 * age : -20.4022 + 0.4472 * c.hr - 0.1263 * kg + 0.074 * age) / 4.184 * 60));
   if (/swim/i.test(type) && metres) { const y = metres / .9144 / (c.seconds / 60); if (y > 10 && y < 120) return net(kg * Math.min(14.5, Math.max(5, 5.8 + (y - 40) * .15))); }
   if (/run|jog/i.test(type)) return net((kg + vest) * between(c.style === 'Intervals' && !c.difficulty ? 1 : effort, [6, 8.5, 12.5]));
   return net((kg + (/stair|step/i.test(type) ? vest : 0)) * between(effort, METS.find(([re]) => re.test(type))?.slice(1) ?? DEFAULT_METS));
@@ -171,5 +173,5 @@ function cardioRaw(c, lb, p) {
 
 export const estimateKcal = ({ exercises = [], cardio = [] }, lb, p = {}, date) => {
   const body = bodyOf(lb, p, date);
-  return Math.round(exercises.reduce((sum, x) => sum + exerciseRaw(x, body), 0) + cardio.reduce((sum, c) => sum + cardioRaw({ date, ...c }, lb, p), 0));
+  return Math.round(exercises.reduce((sum, x) => sum + exerciseRaw(x, body), 0) + cardio.reduce((sum, c) => sum + CARDIO_SHARE * cardioRaw({ date, ...c }, lb, p), 0));
 };

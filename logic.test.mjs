@@ -258,7 +258,7 @@ console.log('plan / shin / caffeine tests passed');
 // calories: checked against published measurements, on top of resting burn
 {
   const { recommend, GROUPS } = await import('./logic.js');
-  const { estimateKcal, exerciseKcal, restKcal, parseReps, parseHeight, moveOf } = await import('./calories.js');
+  const { estimateKcal, exerciseKcal, restKcal, parseReps, parseHeight, moveOf, CARDIO_SHARE } = await import('./calories.js');
   const near = (v, want, share, what) => assert.ok(Math.abs(v - want) <= want * share, `${what}: ${v}, expected about ${want}`);
   const lifts = (list, lb, p) => estimateKcal({ exercises: list.map(([name, sets, reps, weight]) => ({ name, sets, reps, weight })) }, lb, p, '2026-01-01');
   // Reis 2017, one set of 8 lifts to failure at 80% 1RM by 78.7 kg men: 84 kcal measured in all, leg press 18.7, squat 16.9
@@ -280,15 +280,19 @@ console.log('plan / shin / caffeine tests passed');
   assert.deepEqual([parseReps('8-10'), parseReps('10/leg'), parseReps('1 min'), parseReps('1:30'), parseReps('45s'), parseReps('4 trips'), parseReps('max hold')], [{ reps: 9 }, { reps: 10 }, { secs: 60 }, { secs: 90 }, { secs: 45 }, { trips: 4 }, {}]);
   near(parseReps('100 ft').metres, 30.5, 0.01, '100 ft');
   // cardio: standard values for an 80 kg person, resting burn left out
-  const c = (o, p = {}) => estimateKcal({ cardio: [{ seconds: 1800, ...o }] }, 176.4, p, '2026-01-01');
+  // (compared before the deliberate cut)
+  const c = (o, p = {}) => estimateKcal({ cardio: [{ seconds: 1800, ...o }] }, 176.4, p, '2026-01-01') / CARDIO_SHARE;
+  assert.ok(CARDIO_SHARE <= 0.75);
   near(c({ type: 'Run', distance: 3 }), 386, 0.02, '6 mph run'); // about 1 kcal per kg per km
-  near(c({ type: 'Walk', distance: 1.5 }), 95, 0.15, '3 mph walk'); // LCDA; Compendium 3.8 METs gives 112
+  near(c({ type: 'Walk', distance: 1.5 }), 112, 0.1, '3 mph walk'); // Compendium: 3.8 METs
   near(c({ type: 'Incline walk', distance: 1.5, incline: 10 }), 256, 0.1, '3 mph at 10%'); // ACSM: 7.4 METs
   near(c({ type: 'Bike', watts: 150 }), 285, 0.03, '150 W bike'); // ACSM
   near(c({ type: 'Rower', distance: 7500 / 1609.34 }), 465, 0.1, '2:00/500 m row'); // Concept2: 202 W, about 1000 kcal/h gross
   assert.ok(c({ type: 'Ruck', distance: 1.5, vest: 45 }) > c({ type: 'Ruck', distance: 1.5 }) * 1.2 && c({ type: 'Stair climber', vest: 50 }) > c({ type: 'Stair climber' }));
   assert.ok(c({ type: 'Bike', style: 'Easy' }) < c({ type: 'Bike' }) && c({ type: 'Bike' }) < c({ type: 'Bike', difficulty: 5 }));
-  near(c({ type: 'Elliptical', hr: 150 }, { cm: 178, sex: 'm', born: 1996 }), 385, 0.05, 'heart rate'); // Keytel gross 13.9 a minute, less rest
+  near(c({ type: 'Bike' }), c({ type: 'Bike', watts: 80 }), 0.12, 'unrated ride is about 80 W'); near(c({ type: 'Bike', difficulty: 3 }), c({ type: 'Bike', watts: 115 }), 0.12, 'hard ride is about 115 W');
+  const man = { cm: 178, sex: 'm', born: 1996 };
+  assert.equal(c({ type: 'Bike', hr: 160 }, man), c({ type: 'Bike' }, man)); assert.ok(c({ type: 'Bike', hr: 95 }, man) < c({ type: 'Bike' }, man)); // heart rate only ever lowers it
   near(c({ type: 'Run', distance: 300 }), c({ type: 'Run' }), 0.001, 'impossible distance ignored');
   assert.equal(c({ type: 'Run', seconds: null }), 0); // no duration, no guess
   assert.equal(restKcal(200), 2000); near(restKcal(200, { cm: 178, sex: 'm', born: 1996 }, '2026-01-01'), 1875, 0.01, 'Mifflin');
