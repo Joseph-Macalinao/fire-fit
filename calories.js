@@ -178,6 +178,10 @@ const between = (e, [lo, mid, hi]) => e <= 3 ? lo + (mid - lo) * (e - 1) / 2 : m
 
 function cardioRaw(c, lb, p) {
   const body = bodyOf(lb, p, c.date), { kg } = body, hours = (c.seconds || 0) / 3600, type = c.type ?? '';
+  if (c.moves?.length) { // circuit: the work in every round, but never more than circuit training for that long
+    const work = c.moves.reduce((sum, m) => sum + exerciseRaw({ ...m, sets: c.rounds }, body), 0);
+    return hours ? Math.min(work, cardioRaw({ ...c, moves: null }, lb, p)) : work;
+  }
   if (!hours) return 0;
   const vest = c.vest > 0 ? c.vest * KG : /vest/i.test(type) ? 9 : 0, metres = c.distance > 0 ? c.distance * 1609.34 : null, speed = metres && metres / c.seconds, effort = effortOf(c);
   const net = gross => Math.max(0, gross - body.restPerHour) * hours; // gross is kcal per hour

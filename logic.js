@@ -1,5 +1,5 @@
 import { findExercise } from './exercises.js?v=1';
-import { fitReps } from './calories.js?v=4';
+import { fitReps } from './calories.js?v=5';
 
 // "12:30" -> 750 seconds, "1:02:03" -> 3723, "185" -> 185. NaN if not a number.
 export function parseValue(text, isTime) {
@@ -180,7 +180,10 @@ export function muscleStatus(workouts, cardio, today) {
   };
   for (const w of workouts) for (const x of w.exercises) add(w.date, worked(x.name, x.group), x.sets || 1);
   // shortcut: 15 min of cardio counts as one set; use effort or heart rate if that ever feels off
-  for (const c of cardio) add(c.date, worked(c.type), (c.seconds || 0) / 900);
+  for (const c of cardio) {
+    if (c.moves?.length) for (const m of c.moves) add(c.date, worked(m.name, m.group), c.rounds || 1); // a circuit: one set of each exercise per round
+    else add(c.date, worked(c.type), (c.seconds || 0) / 900);
+  }
   for (const o of Object.values(out)) o.status = o.sets < 4 || o.last <= shift(today, -4) ? 'fresh' : o.sets >= 14 || o.recent >= 6 ? 'rest' : 'ok';
   return out;
 }
@@ -333,7 +336,7 @@ export function varyDay(p, date, workouts, cardio, { avoid = [], taken = [], shi
   const lastDone = {};
   const saw = (name, d) => { if (!(lastDone[norm(name)] > d)) lastDone[norm(name)] = d; };
   for (const w of ws) for (const x of w.exercises) saw(x.name, w.date);
-  for (const c of cs) saw(c.type, c.date);
+  for (const c of cs) { saw(c.type, c.date); for (const m of c.moves ?? []) saw(m.name, c.date); }
   const oldest = names => [...names].sort((a, b) => (lastDone[norm(a)] ?? '').localeCompare(lastDone[norm(b)] ?? ''))[0];
   const mains = name => worked(name, groupOf(name))[0].split(' ').filter(Boolean);
   const used = new Set([...avoid, ...taken].map(norm)), covered = new Set(taken.flatMap(mains)), free = name => !used.has(norm(name));
@@ -363,6 +366,43 @@ export function varyDay(p, date, workouts, cardio, { avoid = [], taken = [], shi
     return { ...it, type, name: it.style === 'Intervals' ? `${type} intervals` : type };
   }) };
 }
+
+// ---------- circuits ----------
+// What a circuit is built from: one exercise per slot, reps light enough to go straight to the next.
+export const CIRCUIT = {
+  legs: { 'Goblet squat': '12', 'Bodyweight squat': '20', 'Walking lunges': '10', 'Reverse lunges': '10', 'Step-ups': '10', 'DB thruster': '10', 'Jump squat': '12', 'Wall sit': '30 sec' },
+  push: { 'Push-ups': '12', 'DB shoulder press': '10', 'DB bench press': '10', 'Bench dips': '12', 'Pike push-ups': '8', 'Push press': '8' },
+  cardio: { Burpees: '8', 'Battle ropes': '30 sec', 'Med ball slams': '12', 'Sledgehammer strikes': '20', 'Farmer carry': '60 ft', 'Sandbag carry': '60 ft', 'Rower intervals': '60 sec', 'Jump rope': '45 sec', 'Box jumps': '10', 'Sled push': '60 ft' },
+  pull: { 'DB row': '10', 'Inverted row': '10', 'TRX row': '10', 'Renegade row': '8', 'Lat pulldown': '12', 'Assisted pull-up': '6' },
+  hinge: { 'Kettlebell swing': '15', 'Kettlebell deadlift': '12', 'DB Romanian deadlift': '10', 'Glute bridge': '15', 'DB snatch': '8' },
+  core: { Plank: '30 sec', 'Sit-ups': '15', 'Russian twist': '20', 'Bicycle crunch': '20', 'Hollow hold': '20 sec', 'Dead bug': '10', 'Mountain climbers': '30 sec' },
+};
+const JARRING = /jump|burpee|mountain climb/i; // hard on shins
+const slotOf = (name, group) => Object.keys(CIRCUIT).find(s => Object.keys(CIRCUIT[s]).some(n => norm(n) === norm(name))) ?? (CIRCUIT[group] ? group : 'cardio');
+// One exercise for a slot: nothing in `taken`, nothing ruled out, a muscle that needs rest only if there's no other
+// choice, then the one done longest ago (chance decides between equals).
+function pickMove(slot, workouts, cardio, date, { taken = [], avoid = [], shinPain = false, sled = false, random = Math.random } = {}) {
+  const out = new Set([...taken, ...avoid].map(norm)), status = muscleStatus(workouts, cardio, date), last = {};
+  const saw = (name, d) => { if (!(last[norm(name)] > d)) last[norm(name)] = d; };
+  for (const w of workouts) for (const x of w.exercises) saw(x.name, w.date);
+  for (const c of cardio) for (const m of c.moves ?? []) saw(m.name, c.date);
+  const all = Object.keys(CIRCUIT[slot]).filter(n => !out.has(norm(n)) && !(shinPain && JARRING.test(n)) && (sled || !/sled p/i.test(n)));
+  const rested = all.filter(n => !worked(n, groupOf(n))[0].split(' ').some(m => status[m]?.status === 'rest'));
+  const name = (rested.length ? rested : all).map(n => [n, last[norm(n)] ?? '', random()]).sort((a, b) => a[1].localeCompare(b[1]) || a[2] - b[2])[0]?.[0];
+  if (!name) return null;
+  const before = [...cardio].sort((a, b) => b.date.localeCompare(a.date)).flatMap(c => c.moves ?? []).find(m => norm(m.name) === norm(name)); // your numbers from the last circuit
+  return { name, group: groupOf(name) ?? '', reps: before?.reps || CIRCUIT[slot][name], weight: before?.weight ?? null };
+}
+// A whole circuit, one exercise per slot. `taken` = names to leave out, so asking again gives a different one.
+export function buildCircuit(workouts, cardio, date, opts = {}) {
+  return Object.keys(CIRCUIT).map(s => pickMove(s, workouts, cardio, date, opts) ?? pickMove(s, workouts, cardio, date, { ...opts, taken: [] })).filter(Boolean);
+}
+// Something else that does the same job as moves[i]. `seen` = what has already been offered in its place.
+export function swapMove(moves, i, workouts, cardio, date, { seen = [], ...opts } = {}) {
+  const others = moves.map(m => m.name), slot = slotOf(moves[i].name, moves[i].group);
+  return pickMove(slot, workouts, cardio, date, { ...opts, taken: [...others, ...seen] }) ?? pickMove(slot, workouts, cardio, date, { ...opts, taken: others });
+}
+export const circuitText = c => c.moves?.length ? `${c.rounds || 1} round${c.rounds > 1 ? 's' : ''}: ${c.moves.map(m => [m.name, m.reps && `× ${m.reps}`, m.weight && `@ ${m.weight} lb`].filter(Boolean).join(' ')).join(', ')}` : '';
 
 // ---------- shins ----------
 // Stairs: unlocked while the latest rating is 0. Running: after 7 straight logged days at 0.

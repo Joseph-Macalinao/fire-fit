@@ -485,3 +485,34 @@ console.log('plan / shin / caffeine tests passed');
   for (const m of [merge(mine, blank), merge(blank, mine)]) { assert.deepEqual(m.settings, mine.settings); assert.equal(m.metrics[0].goal, 55); }
   console.log('new device tests passed');
 }
+
+// circuits
+{
+  const { CIRCUIT, buildCircuit, swapMove, circuitText, muscleStatus, merge } = await import('./logic.js');
+  const { estimateKcal, entryOf, parseReps } = await import('./calories.js');
+  const { findExercise } = await import('./exercises.js');
+  const D = '2026-12-29', names = ms => ms.map(m => m.name);
+  for (const pool of Object.values(CIRCUIT)) for (const [n, reps] of Object.entries(pool)) { assert.equal(findExercise(n)?.name, n); // on the list, and measured the way its box asks
+    const r = parseReps(reps); assert.equal(r.secs ? 'time' : r.metres ? 'distance' : 'reps', entryOf(n).kind, n); }
+  for (let k = 0; k < 200; k++) {
+    const c = buildCircuit([], [], D, { shinPain: true, avoid: ['Push-ups'] });
+    assert.equal(new Set(names(c)).size, 6); assert.ok(!names(c).some(n => /jump|burpee|mountain|sled push|^push-ups/i.test(n)), String(names(c)));
+  }
+  const first = buildCircuit([], [], D), again = buildCircuit([], [], D, { taken: names(first) });
+  assert.ok(!names(again).some(n => names(first).includes(n))); // asking again gives different exercises
+  // chest and triceps are worn out: the press picked is for shoulders
+  const heavy = [{ date: '2026-12-28', exercises: [{ name: 'Bench press', group: 'push', sets: 8 }, { name: 'Tricep pushdown', group: 'push', sets: 8 }] }];
+  for (let k = 0; k < 50; k++) assert.ok(['DB shoulder press', 'Pike push-ups', 'Push press'].includes(buildCircuit(heavy, [], D)[1].name));
+  // swapping keeps the kind of exercise, never repeats one in the circuit, and works through the choices
+  const seen = []; let moves = first;
+  for (let k = 0; k < 4; k++) { const n = swapMove(moves, 1, [], [], D, { seen }); assert.ok(n.name in CIRCUIT.push && !seen.includes(n.name) && !names(moves).includes(n.name)); seen.push(moves[1].name); moves = moves.map((m, i) => i === 1 ? n : m); }
+  assert.ok(swapMove([{ name: 'My own thing', group: '' }], 0, [], [], D).name in CIRCUIT.cardio);
+  const c = { id: 'c', date: D, type: 'Circuit', rounds: 3, moves: [{ name: 'Goblet squat', group: 'legs', reps: '12', weight: 50 }, { name: 'Plank', group: 'core', reps: '30 sec', weight: null }] };
+  assert.equal(circuitText(c), '3 rounds: Goblet squat × 12 @ 50 lb, Plank × 30 sec'); assert.equal(circuitText({ type: 'Bike' }), '');
+  assert.equal(muscleStatus([], [c], D).quads.sets, 3); assert.equal(muscleStatus([], [c], D).abs.sets, 3);
+  assert.equal(buildCircuit([], [{ ...c, moves: Object.keys(CIRCUIT.legs).filter(n => n !== 'Step-ups').map(name => ({ name })) }], D)[0].name, 'Step-ups'); // longest ago first
+  const k = o => estimateKcal({ cardio: [{ ...c, ...o }] }, 200);
+  assert.ok(k({}) > 0 && k({ rounds: 5 }) > k({}) && k({ seconds: 60 }) < k({}) && k({ seconds: 7200 }) === k({}));
+  assert.deepEqual(merge({ metrics: [], entries: [], cardio: [c] }, { metrics: [], entries: [] }).cardio, [c]);
+  console.log('circuit tests passed');
+}

@@ -134,6 +134,11 @@
   .chip input:focus-visible + span { outline:2px solid #ff8a3d; outline-offset:2px; }
   .act-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; }
   .act-grid .chip span { flex-direction:column; gap:2px; border-radius:12px; padding:9px 2px; font-size:.72rem; text-align:center; line-height:1.15; }
+  #cCircuit, #cMoves { display:flex; flex-direction:column; gap:8px; }
+  .circ-top { display:grid; grid-template-columns:90px 1fr; gap:10px; align-items:end; }
+  .cmove { position:relative; display:grid; grid-template-columns:1fr 1fr 44px 44px; gap:8px; align-items:end; background:var(--card2); border-radius:14px; padding:10px; }
+  .cmove .name { grid-column:1/3; } .cmove .f-reps { grid-column:1; } .cmove .f-wt { grid-column:2/5; } .cmove.noweight .f-reps { grid-column:1/5; }
+  .cmove input { background:var(--card); padding:9px 10px; } .cmove .x, .cmove .swap { min-height:42px; border:0; background:none; font-size:1.1rem; cursor:pointer; color:inherit; }
   .more { max-height:236px; overflow:auto; margin-top:8px; grid-template-columns:repeat(3,minmax(0,1fr)); } .more button { overflow-wrap:anywhere; }
   .more button { display:flex; flex-direction:column; align-items:center; gap:2px; border:1px solid var(--line); border-radius:12px; background:var(--card2); color:var(--text); padding:9px 4px; font:inherit; font-size:.72rem; line-height:1.15; cursor:pointer; }
   .more button i { font-style:normal; font-size:1.35rem; } .more button[aria-pressed=true] { background:var(--fire); color:#fff; border-color:transparent; }
@@ -324,7 +329,7 @@
     <div id="todayAlerts"></div>
     <div class="titems" id="todayItems"></div>
     <div class="titems" id="todayExtra" style="margin-top:8px"></div>
-    <div class="today-foot" id="todayFoot"><button class="btn primary" id="todayLog"></button><button class="btn" id="todayCardio">Log cardio</button><button class="btn danger" id="unwellBtn">Feel unwell?</button></div>
+    <div class="today-foot" id="todayFoot"><button class="btn primary" id="todayLog"></button><button class="btn" id="todayCardio">Log cardio</button><button class="btn" id="todayCircuit">🔁 Give me a circuit</button><button class="btn danger" id="unwellBtn">Feel unwell?</button></div>
     <p class="hint" id="todayKcal" style="margin-top:10px"></p>
     <p class="hint" id="todayTip" style="margin-top:10px">Stop each set with 1–2 reps left in the tank.</p>
   </section>
@@ -547,6 +552,13 @@
       <div class="act-grid more" id="cMore"></div>
       <p class="hint" id="cNoMatch" hidden>Not on the list. It'll be saved the way you typed it.</p>
     </div>
+    <div id="cCircuit" hidden>
+      <div class="circ-top"><label>Rounds <input id="cRounds" type="number" min="1" max="50" step="1" inputmode="numeric"></label>
+        <button type="button" class="btn" id="cBuild">🎲 Pick one for me</button></div>
+      <p class="hint">One round = every exercise once, back to back. Rest a minute or two between rounds. Tap 🔄 to replace one.</p>
+      <div id="cMoves"></div>
+      <button type="button" class="btn" id="cAddMove" style="width:100%">+ Exercise</button>
+    </div>
     <p class="opt-note">Only the activity is required. Fill in whatever else you have.</p>
     <div class="two">
       <label>Date <input id="cDate" type="date" required></label>
@@ -602,11 +614,11 @@
 </dialog>
 
 <script type="module">
-import { parseValue, formatValue, progress, trend, merge, GROUPS, groupOf, weekStart, recommend, suggestSession, parseDuration, pace, cardioWeeks, exerciseSeries, sinceStart, advise, outlook, summarizeSets, setsText, WEEK_PLAN, planFor, shinStatus, caffeineCheck, PROTEIN, periodStats, planSlot, varyDay, muscleStatus, MUSCLES, parseFood, fromUSDA, fromOFF, pickPortion, portionMacros, foodTotals } from './logic.js?v=8';
-import { estimateKcal, exerciseKcal, moveOf, restKcal, parseHeight, entryOf, toField, toSaved, fitReps } from './calories.js?v=4';
+import { parseValue, formatValue, progress, trend, merge, GROUPS, groupOf, weekStart, buildCircuit, swapMove, circuitText, recommend, suggestSession, parseDuration, pace, cardioWeeks, exerciseSeries, sinceStart, advise, outlook, summarizeSets, setsText, WEEK_PLAN, planFor, shinStatus, caffeineCheck, PROTEIN, periodStats, planSlot, varyDay, muscleStatus, MUSCLES, parseFood, fromUSDA, fromOFF, pickPortion, portionMacros, foodTotals } from './logic.js?v=9';
+import { estimateKcal, exerciseKcal, moveOf, restKcal, parseHeight, entryOf, toField, toSaved, fitReps } from './calories.js?v=5';
 import { EXERCISES, closestExercise, suggestExercises } from './exercises.js?v=1';
 import { parseFoods, buildIndex, searchFoods, findFoods } from './foodsearch.js?v=1';
-import { howTo, figureSVG, alternatives, vitruvianSVG } from './technique.js?v=5';
+import { howTo, figureSVG, alternatives, vitruvianSVG } from './technique.js?v=6';
 // Raise a file's v= number when it changes, or browsers may pair this page with an old cached copy and break.
 
 const KEY = 'fireFitTracker', TOKEN_KEY = 'fireFitToken', GIST_KEY = 'fireFitGist';
@@ -798,7 +810,7 @@ function renderWeek() {
   const week = [
     ...data.workouts.filter(inWeek).map(w => ({ id: w.id, date: w.date, key: 'workouts', kcal: workoutKcal(w), text: w.exercises.map(exText).join(' · ') })),
     ...data.cardio.filter(inWeek).map(c => ({ id: c.id, date: c.date, key: 'cardio', kcal: cardioKcal(c),
-      text: [c.type, c.seconds ? dur(c.seconds) : '', distText(c)].filter(Boolean).join(' · ') })),
+      text: [c.type, c.seconds ? dur(c.seconds) : '', distText(c), circuitText(c)].filter(Boolean).join(' · ') })),
   ].sort((a, b) => b.date.localeCompare(a.date));
   $('sessionsTitle').textContent = `Logged this week (${week.length})`;
   $('sessions').innerHTML = week.length ? week.map(w => `<div class="session"><b>${esc(new Date(w.date + 'T12:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }))}</b>
@@ -835,7 +847,7 @@ function suggestOn(input, onPick) {
     else if (n && ev.key === 'Escape') { ev.preventDefault(); hide(); }
     else if (ev.key === 'Enter') { ev.preventDefault(); if (at >= 0) box.children[at].click(); else onPick(null); } // Enter moves on instead of saving a half-typed workout
   });
-  input.closest('.wrow, .base-row').append(box);
+  input.closest('.wrow, .base-row, .cmove').append(box);
 }
 // The name on the list a typed one was meant to be; names you've logged on purpose are left alone.
 const fixedName = text => { const t = text.trim(); return !t || loggedNames().includes(t) ? t : closestExercise(t)?.name ?? t; };
@@ -1153,6 +1165,7 @@ function renderCardio() {
     return `<details class="line"><summary><span>${cardioIcon(c.type)} ${esc(c.type)}</span><span>${esc([niceDate(c.date), c.seconds ? dur(c.seconds) : '', cardioKcal(c) ? `~${cardioKcal(c)} kcal` : ''].filter(Boolean).join(' · '))}</span></summary>
         ${c.style ? `<span class="ctag" style="margin:0 6px 0 0">${esc(c.style)}</span>` : ''}${c.difficulty ? `<span class="ctag ${c.difficulty >= 3 ? 'hot' : ''}" style="margin:0">${esc(DIFFS[c.difficulty - 1] ?? '')}</span>` : ''}
         <div class="c-stats">${stats.map(x => `<span>${esc(x)}</span>`).join(' · ')}</div>
+        ${c.moves?.length ? `<div class="c-stats">${esc(circuitText(c))}</div>` : ''}
         ${c.notes ? `<div class="c-notes">${esc(c.notes)}</div>` : ''}
       <div class="wo-btns"><button class="mini" data-c="${esc(c.id)}" data-act="edit">Edit</button>
         <button class="mini danger" data-c="${esc(c.id)}" data-act="del" aria-label="Delete session">✕</button></div></details>`;
@@ -1185,7 +1198,7 @@ function drawBars(el, weeks) {
 
 const ACTIVITIES = [['Run', 'Run', '🏃'], ['Stair climber', 'Stairs', '🪜'], ['Stair climber (weighted vest)', 'Vest stairs', '🦺'], ['Ruck', 'Ruck', '🎒'],
   ['Incline walk', 'Incline walk', '🥾'], ['Rower', 'Row', '🚣'], ['Bike', 'Bike', '🚴'], ['Assault bike', 'Air bike', '💨'],
-  ['Swim', 'Swim', '🏊'], ['Elliptical', 'Elliptical', '⭕'], ['Jump rope', 'Jump rope', '🪢'], ['Walk', 'Walk', '🚶'], ['Other', 'More', '➕']];
+  ['Swim', 'Swim', '🏊'], ['Elliptical', 'Elliptical', '⭕'], ['Jump rope', 'Jump rope', '🪢'], ['Walk', 'Walk', '🚶'], ['Circuit', 'Circuit', '🔁'], ['Other', 'More', '➕']];
 const STYLES = ['Easy', 'Steady', 'Tempo', 'Intervals', 'HIIT', 'Long'];
 const DIFFS = ['Easy', 'Moderate', 'Hard', 'Very hard', 'All-out'];
 const chip = (name, value, inner) => `<label class="chip"><input type="radio" name="${name}" value="${esc(value)}"><span>${inner}</span></label>`;
@@ -1201,7 +1214,7 @@ $('cardioForm').querySelectorAll('input[name=cStyle], input[name=cDiff]').forEac
 });
 // Which boxes each activity needs; time, calories and heart rate always show, and so does any box already filled in.
 const CARDIO_FIELDS = { Run: ['distance', 'incline'], 'Stair climber': ['floors'], 'Stair climber (weighted vest)': ['floors', 'vest'], Ruck: ['distance', 'vest', 'incline'], 'Incline walk': ['distance', 'incline', 'vest'], Walk: ['distance', 'incline', 'vest'],
-  Rower: ['distance', 'watts'], Bike: ['distance', 'watts'], 'Assault bike': ['distance', 'watts'], Swim: ['distance'], Elliptical: ['distance'], 'Jump rope': [], Other: ['distance', 'incline', 'watts', 'vest'] };
+  Rower: ['distance', 'watts'], Bike: ['distance', 'watts'], 'Assault bike': ['distance', 'watts'], Swim: ['distance'], Elliptical: ['distance'], 'Jump rope': [], Circuit: [], Other: ['distance', 'incline', 'watts', 'vest'] };
 // Rowers count metres and pools count yards; everything is saved in miles.
 const distUnit = type => /^row|ski erg/i.test(type) ? { label: 'meters', short: 'm', per: 1609.34, pace: 500 } : /swim/i.test(type) ? { label: 'yards', short: 'yd', per: 1760, pace: 100 } : { label: 'mi', short: 'mi', per: 1 };
 const distText = c => { const u = distUnit(c.type); return c.distance ? `${u.per === 1 ? Math.round(c.distance * 100) / 100 : commas(c.distance * u.per)} ${u.short}` : ''; };
@@ -1227,12 +1240,51 @@ const cardioType = () => {
 };
 const syncOther = () => {
   const more = radio('cAct') === 'Other', act = cardioType(), show = more ? moreFields(act) : CARDIO_FIELDS[act] ?? CARDIO_FIELDS.Run;
-  $('cOtherWrap').hidden = !more;
+  $('cOtherWrap').hidden = !more; $('cCircuit').hidden = act !== 'Circuit';
   for (const b of $('cMore').children) b.setAttribute('aria-pressed', b.dataset.n === act);
   $('cardioForm').querySelectorAll('[data-f]').forEach(l => { l.hidden = !show.includes(l.dataset.f) && !l.querySelector('input').value; });
   $('cDistLabel').textContent = `Distance (${distUnit(act).label})`;
 };
 $('cActs').addEventListener('change', syncOther);
+
+// ---------- circuit builder ----------
+const circuitOpts = () => ({ avoid: data.settings.avoid, shinPain: shinNow().latest?.pain > 0, sled: data.settings.sled });
+const readMoves = () => [...$('cMoves').children].map(r => r.read());
+const pastCardio = () => data.cardio.filter(c => c !== editingCardio);
+function addMove(m = {}) {
+  const row = document.createElement('div');
+  row.className = 'cmove';
+  row.innerHTML = `<label class="name">Exercise <input autocomplete="off" placeholder="Start typing…"></label>
+    <button type="button" class="swap" aria-label="Replace this exercise" title="Replace">🔄</button><button type="button" class="x" aria-label="Remove exercise">✕</button>
+    <label class="f-reps"><span>Reps</span> <input autocomplete="off"></label><label class="f-wt"><span>Weight</span> <input type="number" min="0" step="any" inputmode="decimal" placeholder="lb"></label>`;
+  const q = sel => row.querySelector(sel), name = q('.name input'), reps = q('.f-reps input'), weight = q('.f-wt input');
+  let entry, seen = [];
+  const setFields = () => {
+    entry = entryOf(name.value, groupOf(name.value));
+    q('.f-reps span').textContent = entry.label; reps.placeholder = entry.placeholder; q('.f-wt span').textContent = entry.weight ?? 'Weight';
+    row.classList.toggle('noweight', !entry.weight && !weight.value);
+  };
+  const fill = x => { name.value = x.name ?? ''; weight.value = x.weight ?? ''; setFields(); reps.value = toField(x.reps, entry); };
+  row.read = () => ({ name: name.value.trim(), group: groupOf(name.value) ?? '', reps: toSaved(reps.value, entry), weight: weight.value === '' ? null : Number(weight.value) });
+  row.fixName = () => { const to = fixedName(name.value); if (to !== name.value) { name.value = to; setFields(); } };
+  q('.swap').onclick = () => {
+    const moves = readMoves(), i = [...$('cMoves').children].indexOf(row), next = swapMove(moves, i, data.workouts, pastCardio(), $('cDate').value || today(), { ...circuitOpts(), seen });
+    if (!next) return;
+    if (moves[i].name) seen.push(moves[i].name);
+    if (seen.includes(next.name)) seen = [moves[i].name]; // been through them all: start over
+    fill(next);
+  };
+  q('.x').onclick = () => row.remove();
+  name.addEventListener('input', setFields); name.addEventListener('blur', row.fixName);
+  $('cMoves').append(row); fill(m);
+  suggestOn(name, () => { setFields(); reps.focus(); });
+  return name;
+}
+const setMoves = moves => { $('cMoves').innerHTML = ''; moves.forEach(addMove); };
+const pickCircuit = () => setMoves(buildCircuit(data.workouts, pastCardio(), $('cDate').value || today(), { ...circuitOpts(), taken: readMoves().map(m => m.name).filter(Boolean) }));
+$('cBuild').onclick = () => { if (!readMoves().some(m => m.name) || confirm('Replace the exercises below with a new circuit?')) pickCircuit(); };
+$('cAddMove').onclick = () => addMove().focus();
+$('todayCircuit').onclick = () => { openCardio(); $('cDate').value = viewDate; setRadio('cAct', 'Circuit'); syncOther(); pickCircuit(); $('cCircuit').scrollIntoView({ block: 'start' }); };
 
 let editingCardio = null;
 function openCardio(c = null) {
@@ -1244,6 +1296,7 @@ function openCardio(c = null) {
   $('cDate').value = c?.date ?? today(); $('cDur').value = c?.seconds ? dur(c.seconds) : '';
   for (const [id, k] of [['cDist', 'distance'], ['cHr', 'hr'], ['cHrMax', 'hrMax'], ['cCal', 'calories'], ['cVest', 'vest'], ['cFloors', 'floors'], ['cIncline', 'incline'], ['cWatts', 'watts'], ['cNotes', 'notes']]) $(id).value = c?.[k] ?? '';
   if (c?.distance) $('cDist').value = Math.round(c.distance * distUnit(c.type).per * 100) / 100;
+  $('cRounds').value = c?.rounds ?? 3; setMoves(c?.moves ?? []);
   filterMore(); syncOther();
   $('cardioDlg').showModal();
   $('cMore').querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest' });
@@ -1258,6 +1311,10 @@ $('cardioForm').onsubmit = ev => {
   const fields = { date: $('cDate').value || today(), type, style: radio('cStyle') || null, difficulty: Number(radio('cDiff')) || null,
     seconds, distance: num('cDist') && num('cDist') / distUnit(type).per, floors: num('cFloors'), hr: num('cHr'), hrMax: num('cHrMax'), calories: num('cCal'), vest: num('cVest'), incline: num('cIncline'), watts: num('cWatts'),
     notes: $('cNotes').value.trim(), updated: Date.now() };
+  if (type === 'Circuit') {
+    [...$('cMoves').children].forEach(r => r.fixName());
+    Object.assign(fields, { rounds: Math.max(1, Math.round(num('cRounds') ?? 1)), moves: readMoves().filter(m => m.name) });
+  } else if (editingCardio) { delete editingCardio.moves; delete editingCardio.rounds; }
   if (editingCardio) Object.assign(editingCardio, fields); else data.cardio.push({ id: uid(), ...fields });
   $('cardioDlg').close(); save();
 };
@@ -1365,7 +1422,7 @@ function offPlan(date, p) {
       .map(w => ({ w, exercises: w.exercises.filter(x => !p.items.some(it => it.kind === 'lift' && same(it.name, x.name))) })).filter(o => o.exercises.length)
       .map(({ w, exercises }) => ({ text: exercises.map(exText).join(' · '), kcal: workoutKcal({ ...w, exercises }), open: () => openWorkout(w.exercises, w) })),
     ...data.cardio.filter(c => c.date === date && !p.items.some(it => it.kind === 'cardio' && (c.planKey === it.key || same(c.type, it.type))))
-      .map(c => ({ text: [c.type, c.seconds ? dur(c.seconds) : '', distText(c)].filter(Boolean).join(' · '), kcal: cardioKcal(c), open: () => openCardio(c) })),
+      .map(c => ({ text: [c.type, c.seconds ? dur(c.seconds) : '', distText(c), circuitText(c)].filter(Boolean).join(' · '), kcal: cardioKcal(c), open: () => openCardio(c) })),
   ];
 }
 

@@ -1,4 +1,4 @@
-import { GROUPS, groupOf } from './logic.js?v=8';
+import { GROUPS, groupOf } from './logic.js?v=9';
 
 // How-to cards: a side-view stick-figure drawing (start -> finish) plus coaching cues.
 // Poses are joint points in a 120-wide frame, ground at y=112: h head, s shoulder, p hip,
