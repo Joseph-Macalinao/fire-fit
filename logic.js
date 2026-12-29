@@ -187,6 +187,14 @@ const worked = (name, group) => {
   const half = new Set([...main.flatMap(a => parts(name, a)[1]), ...help.flatMap(a => a === 'shoulders' ? pulling ? 'reardelt' : 'frontdelt' : a === 'traps' && pulling ? 'midback' : parts(name, a).flat())].filter(m => !full.has(m)));
   return [[...full], [...half]];
 };
+// Muscle names for one exercise or a whole session, most sets first: { main, help }.
+export function musclesWorked(exercises) {
+  const full = new Map(), half = new Map();
+  for (const x of exercises) worked(x.name, x.group).forEach((ms, i) => { for (const m of ms) { const to = i ? half : full; to.set(m, (to.get(m) ?? 0) + (x.sets || 1)); } });
+  const names = map => [...map].sort((a, b) => b[1] - a[1]).map(([m]) => MUSCLES[m]);
+  for (const m of full.keys()) half.delete(m);
+  return { main: names(full), help: names(half) };
+}
 export const MUSCLE_GROUPS = { Push: 'chest upperchest frontdelt sidedelt triceps', Pull: 'lats midback uppertraps reardelt biceps', Shoulders: 'frontdelt sidedelt reardelt', Arms: 'biceps triceps forearms',
   Legs: 'quads hamstrings glutes sideglutes adductors calves', Core: 'abs obliques lowerback' };
 // Lifts that mainly work any of the muscles, best known first, taking turns between the muscles so each gets its share.

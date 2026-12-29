@@ -387,6 +387,10 @@ console.log('plan / shin / caffeine tests passed');
     assert.deepEqual(Object.entries(status([{ name, group: groupOf(name), sets: 4 }])).filter(([, m]) => m.sets === 4).map(([k]) => k).sort(), main.split(' ').sort(), name);
   // the plan's first Monday used to turn "traps" red through rows and carries added together
   const monday = status([{ name: 'Row', group: 'pull', sets: 4 }, { name: 'Farmer carry', group: 'carry', sets: 4 }]); assert.equal(monday.uppertraps.status, 'ok'); assert.equal(monday.midback.status, 'ok');
+  const { musclesWorked } = await import('./logic.js');
+  assert.deepEqual(musclesWorked([{ name: 'Row', group: 'pull', sets: 4 }]), { main: ['Lats', 'Mid back'], help: ['Biceps'] });
+  assert.deepEqual(musclesWorked([{ name: 'Bench press', group: 'push', sets: 3 }, { name: 'Tricep pushdown', group: 'push', sets: 4 }]), { main: ['Triceps', 'Chest'], help: ['Upper chest', 'Front delts'] }); // most sets first; worked beats helping
+  assert.deepEqual(musclesWorked([{ name: 'xyz' }]), { main: [], help: [] });
   console.log('muscle tests passed');
 }
 
