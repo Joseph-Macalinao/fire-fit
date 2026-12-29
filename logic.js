@@ -1,5 +1,5 @@
 import { findExercise } from './exercises.js?v=1';
-import { fitReps } from './calories.js?v=5';
+import { fitReps } from './calories.js?v=6';
 
 // "12:30" -> 750 seconds, "1:02:03" -> 3723, "185" -> 185. NaN if not a number.
 export function parseValue(text, isTime) {
@@ -498,5 +498,16 @@ export function pickPortion(portions, { qty, unit, query }) {
   return find(p => p.label === 'g') === 0 ? { i: 0, qty: 100 } : { i: 0, qty: qty ?? 1 };
 }
 export const portionMacros = (per100, grams) => Object.fromEntries(Object.entries(per100).map(([k, v]) => [k, Math.round(v * grams / 100)]));
+// Calories burned just being alive from..to, and eaten minus burned. Today counts up to now (`part` = share of the day
+// gone) and later days not at all; days without food logged stay out of the comparison, or they'd look like fasting.
+export function energyBalance(food, from, to, { today, part }, aliveOn, workoutOn) {
+  let alive = 0, diff = null;
+  for (let d = from; d <= to && d <= today; d = shift(d, 1)) {
+    const rest = aliveOn(d) * (d === today ? part : 1);
+    alive += rest;
+    if (food.some(f => f.date === d)) diff = (diff ?? 0) + foodTotals(food, d).kcal - rest - workoutOn(d);
+  }
+  return { alive: Math.round(alive), diff: diff === null ? null : Math.round(diff) };
+}
 export const foodTotals = (food, from, to = from) => food.filter(f => f.date >= from && f.date <= to)
   .reduce((t, f) => { for (const k of Object.keys(t)) t[k] += f[k] || 0; return t; }, { kcal: 0, protein: 0, carbs: 0, fat: 0 });

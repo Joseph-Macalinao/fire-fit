@@ -21,6 +21,9 @@ export function parseHeight(text) {
 }
 const ageOn = (p, date) => p.born ? Number(String(date ?? new Date().toISOString()).slice(0, 4)) - p.born : null;
 // Resting burn per day: Mifflin-St Jeor when height, age and sex are known, else about 10 kcal per lb.
+// What a day of just being alive burns, on the low side: the formula is off by up to 10% for most people, so take that
+// off; without height, age and sex, 8 kcal per lb. Moving around, work and digestion are left out.
+export const aliveKcal = (lb, p = {}, date) => Math.round(p.cm && ageOn(p, date) && p.sex ? 0.9 * restKcal(lb, p, date) : lb * 8);
 export function restKcal(lb, p = {}, date) {
   const age = ageOn(p, date);
   return Math.round(p.cm && age && p.sex ? 10 * lb * KG + 6.25 * p.cm - 5 * age + (p.sex === 'm' ? 5 : -161) : Math.round(lb) * 10);

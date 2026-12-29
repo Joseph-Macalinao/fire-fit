@@ -531,3 +531,16 @@ console.log('plan / shin / caffeine tests passed');
   for (const d of ['2026-12-28', '2026-12-29', '2026-12-30', '2027-01-01']) assert.ok(!plan(d).items.some(i => i.type === 'Circuit'), d);
   console.log('planned circuit tests passed');
 }
+
+// calories burned just being alive
+{
+  const { energyBalance } = await import('./logic.js'), { aliveKcal, restKcal } = await import('./calories.js');
+  const p = { cm: 178, sex: 'm', born: 1996 }, D = '2026-12-30';
+  assert.equal(aliveKcal(200), 1600); assert.equal(aliveKcal(200, p, D), Math.round(restKcal(200, p, D) * 0.9));
+  const bal = (food, from, to) => energyBalance(food, from, to, { today: D, part: 0.5 }, () => 1600, () => 100);
+  assert.deepEqual(bal([], '2026-12-28', '2027-01-03'), { alive: 4000, diff: null }); // Mon, Tue and half of today; nothing for the days ahead
+  assert.deepEqual(bal([{ date: '2026-12-29', kcal: 1500 }], '2026-12-28', '2027-01-03'), { alive: 4000, diff: -200 }); // only the day with food
+  assert.deepEqual(bal([{ date: D, kcal: 1000 }], D, D), { alive: 800, diff: 100 });
+  assert.deepEqual(bal([], '2027-01-01', '2027-01-01'), { alive: 0, diff: null });
+  console.log('alive calories tests passed');
+}
