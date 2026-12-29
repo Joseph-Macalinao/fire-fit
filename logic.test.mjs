@@ -537,10 +537,13 @@ console.log('plan / shin / caffeine tests passed');
   const { energyBalance } = await import('./logic.js'), { restKcal } = await import('./calories.js');
   const p = { cm: 178, sex: 'm', born: 1996 }, D = '2026-12-30';
   assert.equal(restKcal(200, p, D), 1875); assert.equal(restKcal(200, { ...p, sex: 'f' }, D), 1709); // Mifflin-St Jeor worked by hand
-  const bal = (food, from, to) => energyBalance(food, from, to, { today: D, part: 0.5 }, () => 1600, () => 100);
-  assert.deepEqual(bal([], '2026-12-28', '2027-01-03'), { alive: 4000, diff: null }); // Mon, Tue and half of today; nothing for the days ahead
-  assert.deepEqual(bal([{ date: '2026-12-29', kcal: 1500 }], '2026-12-28', '2027-01-03'), { alive: 4000, diff: -200 }); // only the day with food
-  assert.deepEqual(bal([{ date: D, kcal: 1000 }], D, D), { alive: 800, diff: 100 });
-  assert.deepEqual(bal([], '2027-01-01', '2027-01-01'), { alive: 0, diff: null });
+  const bal = (food, from, to) => energyBalance(food, from, to, { today: D, part: 0.5 }, () => 1600, () => 200, () => 100);
+  assert.deepEqual(bal([], '2026-12-28', '2027-01-03'), { alive: 4000, daily: 820, burned: 5120, diff: null }); // Mon, Tue and half of today; nothing for the days ahead
+  assert.deepEqual(bal([{ date: '2026-12-29', kcal: 2500 }], '2026-12-28', '2027-01-03'), { alive: 4000, daily: 892, burned: 5192, diff: 400 }); // compares only the day with food
+  assert.deepEqual(bal([], '2027-01-01', '2027-01-01'), { alive: 0, daily: 0, burned: 0, diff: null });
+  const { movingKcal } = await import('./calories.js'), m = o => movingKcal(200, { ...p, ...o });
+  assert.equal(m({}), m({ job: 'sit', steps: 3000 })); assert.ok(m({ steps: 0 }) < m({}) && m({}) < m({ job: 'stand' }) && m({ job: 'stand' }) < m({ job: 'physical' }) && m({ steps: 10000 }) > m({}));
+  // whole day against resting: at or under the usual activity factors (1.2 sitting, 1.375 light, 1.55 moderate)
+  for (const [job, most] of [['sit', 1.22], ['stand', 1.375], ['physical', 1.55]]) { const f = 1.08 + m({ job }) / restKcal(200, p, D); assert.ok(f > 1.15 && f <= most, job + f); }
   console.log('alive calories tests passed');
 }

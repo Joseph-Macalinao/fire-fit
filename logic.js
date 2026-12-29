@@ -1,5 +1,5 @@
 import { findExercise } from './exercises.js?v=1';
-import { fitReps } from './calories.js?v=7';
+import { fitReps } from './calories.js?v=8';
 
 // "12:30" -> 750 seconds, "1:02:03" -> 3723, "185" -> 185. NaN if not a number.
 export function parseValue(text, isTime) {
@@ -498,16 +498,19 @@ export function pickPortion(portions, { qty, unit, query }) {
   return find(p => p.label === 'g') === 0 ? { i: 0, qty: 100 } : { i: 0, qty: qty ?? 1 };
 }
 export const portionMacros = (per100, grams) => Object.fromEntries(Object.entries(per100).map(([k, v]) => [k, Math.round(v * grams / 100)]));
-// Calories burned just being alive from..to, and eaten minus burned. Today counts up to now (`part` = share of the day
-// gone) and later days not at all; days without food logged stay out of the comparison, or they'd look like fasting.
-export function energyBalance(food, from, to, { today, part }, aliveOn, workoutOn) {
-  let alive = 0, diff = null;
+// Everything burned from..to, and eaten minus burned. Today counts up to now (`part` = share of the day gone) and later
+// days not at all; days without food logged stay out of the comparison, or they'd look like fasting.
+const DIGESTION = 0.08; // of what you eat; mixed meals cost about 10%
+export function energyBalance(food, from, to, { today, part }, aliveOn, movingOn, workoutOn) {
+  let alive = 0, daily = 0, workout = 0, diff = null;
   for (let d = from; d <= to && d <= today; d = shift(d, 1)) {
-    const rest = aliveOn(d) * (d === today ? part : 1);
-    alive += rest;
-    if (food.some(f => f.date === d)) diff = (diff ?? 0) + foodTotals(food, d).kcal - rest - workoutOn(d);
+    const share = d === today ? part : 1, rest = aliveOn(d) * share, eaten = foodTotals(food, d).kcal, w = workoutOn(d);
+    const other = movingOn(d) * share + DIGESTION * Math.max(eaten, rest); // food not logged: assume you ate at least what resting burns
+    alive += rest; daily += other; workout += w;
+    if (food.some(f => f.date === d)) diff = (diff ?? 0) + eaten - rest - other - w;
   }
-  return { alive: Math.round(alive), diff: diff === null ? null : Math.round(diff) };
+  const r = Math.round;
+  return { alive: r(alive), daily: r(daily), burned: r(alive) + r(daily) + r(workout), diff: diff === null ? null : r(diff) };
 }
 export const foodTotals = (food, from, to = from) => food.filter(f => f.date >= from && f.date <= to)
   .reduce((t, f) => { for (const k of Object.keys(t)) t[k] += f[k] || 0; return t; }, { kcal: 0, protein: 0, carbs: 0, fat: 0 });

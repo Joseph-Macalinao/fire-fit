@@ -337,7 +337,7 @@
   <section class="panel">
     <div class="eyebrow">Stats</div>
     <table class="stats" id="stats"></table>
-    <p class="hint">Being alive uses the Mifflin-St Jeor equation; today counts up to now. Eaten vs burned only uses days with food logged.</p>
+    <p class="hint" id="statsHint"></p>
   </section>
 
   <section class="panel">
@@ -482,7 +482,10 @@
       <div class="two"><label>Height <input id="pHeight" autocomplete="off" placeholder="5'10&quot; or 178 cm"></label>
         <label>Birth year <input id="pBorn" type="number" inputmode="numeric" min="1920" max="2020" step="1" placeholder="1998"></label>
         <label>Sex <select id="pSex"><option value="">–</option><option value="m">Male</option><option value="f">Female</option></select></label>
-        <label>Body fat % <input id="pFat" type="number" inputmode="decimal" min="3" max="60" step="any" placeholder="Optional"></label></div></fieldset>
+        <label>Body fat % <input id="pFat" type="number" inputmode="decimal" min="3" max="60" step="any" placeholder="Optional"></label>
+        <label>Job <select id="pJob"><option value="">–</option><option value="sit">Mostly sitting</option><option value="stand">Mostly on my feet</option><option value="physical">Physical work</option></select></label>
+        <label>Steps a day <input id="pSteps" type="number" inputmode="numeric" min="0" max="60000" step="1" placeholder="3000"></label></div>
+      <p class="hint">Steps: leave out work and workouts, they're counted separately.</p></fieldset>
     <label>Plan start (week 1 Monday) <input id="pStart" type="date" required></label>
     <fieldset><legend>Days per week</legend><div class="chips"><label class="chip"><input type="radio" name="pDays" value="4"><span>4 days (skip the easy cardio day)</span></label>
       <label class="chip"><input type="radio" name="pDays" value="5"><span>5 days</span></label></div></fieldset>
@@ -616,11 +619,11 @@
 </dialog>
 
 <script type="module">
-import { parseValue, formatValue, progress, trend, merge, GROUPS, groupOf, weekStart, energyBalance, buildCircuit, swapMove, circuitText, recommend, suggestSession, parseDuration, pace, cardioWeeks, exerciseSeries, sinceStart, advise, outlook, summarizeSets, setsText, WEEK_PLAN, planFor, shinStatus, caffeineCheck, PROTEIN, periodStats, planSlot, varyDay, muscleStatus, MUSCLES, parseFood, fromUSDA, fromOFF, pickPortion, portionMacros, foodTotals } from './logic.js?v=12';
-import { estimateKcal, exerciseKcal, moveOf, restKcal, parseHeight, entryOf, toField, toSaved, fitReps } from './calories.js?v=7';
+import { parseValue, formatValue, progress, trend, merge, GROUPS, groupOf, weekStart, energyBalance, buildCircuit, swapMove, circuitText, recommend, suggestSession, parseDuration, pace, cardioWeeks, exerciseSeries, sinceStart, advise, outlook, summarizeSets, setsText, WEEK_PLAN, planFor, shinStatus, caffeineCheck, PROTEIN, periodStats, planSlot, varyDay, muscleStatus, MUSCLES, parseFood, fromUSDA, fromOFF, pickPortion, portionMacros, foodTotals } from './logic.js?v=13';
+import { estimateKcal, exerciseKcal, moveOf, restKcal, movingKcal, parseHeight, entryOf, toField, toSaved, fitReps } from './calories.js?v=8';
 import { EXERCISES, closestExercise, suggestExercises } from './exercises.js?v=1';
 import { parseFoods, buildIndex, searchFoods, findFoods } from './foodsearch.js?v=1';
-import { howTo, figureSVG, alternatives, vitruvianSVG } from './technique.js?v=9';
+import { howTo, figureSVG, alternatives, vitruvianSVG } from './technique.js?v=10';
 // Raise a file's v= number when it changes, or browsers may pair this page with an old cached copy and break.
 
 const KEY = 'fireFitTracker', TOKEN_KEY = 'fireFitToken', GIST_KEY = 'fireFitGist';
@@ -1457,17 +1460,21 @@ function renderMuscles() {
   }).join('');
 }
 
+const balance = (from, to, clock) => energyBalance(data.food, from, to, clock, d => restKcal(weightOn(d), bodyInfo(), d), d => movingKcal(weightOn(d), bodyInfo()),
+  d => periodStats(data.workouts, data.cardio, d, d, workoutKcal, cardioKcal).kcal);
 function renderStats() {
   const now = new Date(), clock = { today: today(), part: (now.getHours() * 60 + now.getMinutes()) / 1440 };
-  const workoutOn = d => periodStats(data.workouts, data.cardio, d, d, workoutKcal, cardioKcal).kcal;
-  const mon = weekStart(viewDate), stats = (from, to) => ({ ...energyBalance(data.food, from, to, clock, d => restKcal(weightOn(d), bodyInfo(), d), workoutOn), ...periodStats(data.workouts, data.cardio, from, to, workoutKcal, cardioKcal), eaten: Math.round(foodTotals(data.food, from, to).kcal) });
+  const mon = weekStart(viewDate), stats = (from, to) => ({ ...balance(from, to, clock), ...periodStats(data.workouts, data.cardio, from, to, workoutKcal, cardioKcal), eaten: Math.round(foodTotals(data.food, from, to).kcal) });
   const cols = [[viewDate === today() ? 'Today' : longDate(viewDate), stats(viewDate, viewDate)],
     [mon === weekStart(today()) ? 'This week' : 'That week', stats(mon, shiftDate(mon, 6))], ['Week before', stats(shiftDate(mon, -7), shiftDate(mon, -1))]];
   const rows = [['Lifting workouts', s => s.workouts], ['Sets', s => s.sets], ['Cardio sessions', s => s.sessions], ['Cardio minutes', s => Math.round(s.minutes)],
-    ['Miles', s => Math.round(s.miles * 10) / 10], ['Workout calories (est.)', s => commas(s.kcal)],
-    ['Just being alive (est.)', s => commas(s.alive)], ['Calories eaten', s => commas(s.eaten)], ['Eaten vs burned', s => s.diff === null ? '–' : Math.abs(s.diff) < 50 ? 'even' : `${commas(Math.abs(s.diff))} ${s.diff < 0 ? 'under' : 'over'}`]];
+    ['Miles', s => Math.round(s.miles * 10) / 10], ['Workout calories', s => commas(s.kcal)],
+    ['Just being alive', s => commas(s.alive)], ['Job, walking, digestion', s => commas(s.daily)], ['Total burned', s => commas(s.burned)], ['Calories eaten', s => commas(s.eaten)], ['Eaten vs burned', s => s.diff === null ? '–' : Math.abs(s.diff) < 50 ? 'even' : `${commas(Math.abs(s.diff))} ${s.diff < 0 ? 'under' : 'over'}`]];
   $('stats').innerHTML = `<tr><th></th>${cols.map(([h]) => `<th scope="col">${esc(h)}</th>`).join('')}</tr>`
     + rows.map(([label, f]) => `<tr><th scope="row">${label}</th>${cols.map(([, s]) => `<td>${f(s)}</td>`).join('')}</tr>`).join('');
+  const { job, steps } = bodyInfo();
+  $('statsHint').innerHTML = `Burned numbers are estimates, and today counts up to now. Eaten vs burned only uses days with food logged.${job && steps != null ? '' : ' <button type="button" class="linkish" id="addJob">Add your job and steps</button> for a closer number.'}`;
+  if ($('addJob')) $('addJob').onclick = () => $('planBtn').click();
 }
 
 function renderToday() {
@@ -1521,14 +1528,14 @@ const FOOD_KEY = 'fireFitFoodKey', MACROS = [['kcal', 'fKcal'], ['protein', 'fPr
 const amountText = (qty, label) => /^(g|oz)$/.test(label) ? `${qty} ${label}` : label.startsWith('1 ') && Number(qty) === 1 ? label : `${qty} × ${label}`;
 const commas = n => Math.round(n).toLocaleString();
 function renderFood() {
-  const list = data.food.filter(f => f.date === viewDate), t = foodTotals(list, viewDate), lb = weightOn(viewDate), rest = restKcal(lb, bodyInfo(), viewDate);
-  const workout = periodStats(data.workouts, data.cardio, viewDate, viewDate, workoutKcal, cardioKcal).kcal, diff = t.kcal - rest - workout;
+  const list = data.food.filter(f => f.date === viewDate), t = foodTotals(list, viewDate), lb = weightOn(viewDate);
+  const { alive, daily, burned } = balance(viewDate, viewDate, { today: '9999', part: 1 }), diff = t.kcal - burned; // the full day
   $('foodTitle').textContent = `Food · ${viewDate === today() ? 'today' : longDate(viewDate)}`;
   $('foodTiles').innerHTML = [['Eaten', commas(t.kcal), 'kcal'], ['Protein', commas(t.protein), 'g'], ['Carbs', commas(t.carbs), 'g'], ['Fat', commas(t.fat), 'g']]
     .map(([k, v, u]) => `<div class="tile"><div class="eyebrow">${k}</div><div class="big">${v}<small>${u}</small></div></div>`).join('');
   $('foodCompare').innerHTML = !list.length ? 'Add what you eat to see how it compares with what you burn.'
     : `<b style="color:var(--text)">${Math.abs(diff) < 50 ? 'About even with' : `${commas(Math.abs(diff))} kcal ${diff < 0 ? 'under' : 'over'}`} the day's burn.</b>
-      Burned: about ${commas(rest + workout)} kcal (${commas(rest)} at rest over the full day + ${commas(workout)} from workouts). Estimate based on ${esc(lb)} lb; walking around and work aren't counted.`;
+      Burned: about ${commas(burned)} kcal for the full day (${commas(alive)} being alive, ${commas(daily)} job, walking and digestion, ${commas(burned - alive - daily)} workouts). Estimate based on ${esc(lb)} lb.`;
   $('foodList').innerHTML = list.map(f => `<div class="frow"><span>${esc(f.name)}<small>${[f.amount, `${commas(f.kcal)} kcal`, `P ${commas(f.protein)}`, `C ${commas(f.carbs)}`, `F ${commas(f.fat)}`].filter(Boolean).map(esc).join(' · ')}</small></span>
     <button class="x" data-food="${esc(f.id)}" aria-label="Delete ${esc(f.name)}">✕</button></div>`).join('');
   $('foodList').querySelectorAll('[data-food]').forEach(b => b.onclick = () => removeItem('food', b.dataset.food, 'food'));
@@ -1728,7 +1735,7 @@ $('planBtn').onclick = () => {
   $('planForm').querySelectorAll('input[name=pDays]').forEach(r => r.checked = +r.value === st.days);
   $('planForm').querySelectorAll('[data-h]').forEach(c => c.checked = !!st.health?.[c.dataset.h]);
   const b = bodyInfo(), inches = b.cm && Math.round(b.cm / 2.54);
-  $('pHeight').value = inches ? `${Math.floor(inches / 12)}'${inches % 12}"` : ''; $('pBorn').value = b.born ?? ''; $('pSex').value = b.sex ?? ''; $('pFat').value = b.fat ?? '';
+  $('pHeight').value = inches ? `${Math.floor(inches / 12)}'${inches % 12}"` : ''; $('pBorn').value = b.born ?? ''; $('pSex').value = b.sex ?? ''; $('pFat').value = b.fat ?? ''; $('pJob').value = b.job ?? ''; $('pSteps').value = b.steps ?? '';
   $('pBench').value = (st.benchStart === undefined ? PLAN_BENCH : st.benchStart) ?? ''; [$('pProLow').value, $('pProHigh').value] = st.protein ?? PROTEIN;
   $('planDlg').showModal();
 };
@@ -1736,7 +1743,7 @@ $('planForm').onsubmit = ev => {
   ev.preventDefault();
   const cm = parseHeight($('pHeight').value);
   if (Number.isNaN(cm)) return alert('Height should look like 5\'10" or 178 cm.');
-  const body = { cm, born: +$('pBorn').value || null, sex: $('pSex').value || null, fat: +$('pFat').value || null };
+  const body = { cm, born: +$('pBorn').value || null, sex: $('pSex').value || null, fat: +$('pFat').value || null, job: $('pJob').value || null, steps: $('pSteps').value === '' ? null : +$('pSteps').value };
   const grams = [+$('pProLow').value, +$('pProHigh').value].filter(Boolean).sort((a, b) => a - b);
   const protein = grams.length ? [grams[0], grams.at(-1)] : undefined, benchStart = +$('pBench').value || null;
   const health = Object.fromEntries([...$('planForm').querySelectorAll('[data-h]')].map(c => [c.dataset.h, c.checked]));
