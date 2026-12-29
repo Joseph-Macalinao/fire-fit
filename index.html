@@ -479,6 +479,10 @@
       <label class="chip"><input type="radio" name="pDays" value="5"><span>5 days</span></label></div></fieldset>
     <div class="checks" style="grid-template-columns:1fr"><label><input type="checkbox" id="pSled"> My gym has a sled</label></div>
     <label>Usual bedtime <input id="pBed" type="time" required></label>
+    <fieldset><legend>Your targets</legend>
+      <label>First bench press suggestion (lb) <input id="pBench" type="number" inputmode="decimal" min="0" step="any" placeholder="Blank for none"></label>
+      <div class="two" style="margin-top:8px"><label>Protein a day, from (g) <input id="pProLow" type="number" inputmode="numeric" min="1" max="500" step="1" placeholder="160"></label>
+        <label>to (g) <input id="pProHigh" type="number" inputmode="numeric" min="1" max="500" step="1" placeholder="200"></label></div></fieldset>
     <fieldset><legend>Health check: any of these?</legend><div class="checks" style="grid-template-columns:1fr">
       <label><input type="checkbox" data-h="chest"> I've had chest pain</label><label><input type="checkbox" data-h="faint"> I've fainted</label>
       <label><input type="checkbox" data-h="bp"> High blood pressure</label><label><input type="checkbox" data-h="family"> Early heart disease in my family</label></div></fieldset>
@@ -637,7 +641,7 @@ function load() {
     }
   } catch {}
   return { metrics: structuredClone(DEFAULT_METRICS), entries: [], workouts: [], cardio: [], liftGoals: [], shin: [], daily: [], food: [],
-    settings: { ...DEFAULT_SETTINGS }, deleted: [], pristine: true };
+    settings: { ...DEFAULT_SETTINGS, benchStart: null }, deleted: [], pristine: true }; // someone new gets no bench suggestion until they set one
 }
 let data = load();
 const persist = () => localStorage.setItem(KEY, JSON.stringify(data));
@@ -1279,7 +1283,8 @@ function swapItem(it, date, to, always) {
 
 function tryWeight(it, date) {
   const a = advise(data.workouts.filter(w => w.date < date), it.name, it.group, it.reps);
-  return a?.next.weight ?? it.startWeight ?? null;
+  const { benchStart } = data.settings; // never set: the plan's own number
+  return a?.next.weight ?? (it.startWeight && benchStart !== undefined ? benchStart : it.startWeight) ?? null;
 }
 function itemDone(it, date) {
   return it.kind === 'lift' ? data.workouts.some(w => w.date === date && w.exercises.some(x => same(x.name, it.name)))
@@ -1571,9 +1576,10 @@ function renderDaily() {
   $('dWeightMeta').textContent = lost == null ? 'Target: lose 1–2 lb a week' : `${lost >= 0 ? '−' : '+'}${Math.abs(Math.round(lost * 10) / 10)} lb vs a week ago ${lost >= 1 && lost <= 2 ? '✓ on target' : lost > 2 ? '(faster than 1–2 lb)' : '(target 1–2 lb)'}`;
   if (document.activeElement !== $('dProtein')) $('dProtein').value = d.protein ?? '';
   const pr = (d.protein || 0) + Math.round(foodTotals(data.food, today()).protein); // typed in + food log
-  $('dProteinBar').style.width = Math.min(100, pr / PROTEIN[0] * 100) + '%';
-  $('dProteinBar').parentElement.classList.toggle('done', pr >= PROTEIN[0]);
-  $('dProteinMeta').textContent = pr >= PROTEIN[0] ? `✓ ${pr} g (target ${PROTEIN[0]}–${PROTEIN[1]})` : `${PROTEIN[0] - pr} g to go (target ${PROTEIN[0]}–${PROTEIN[1]})`;
+  const [low, high] = data.settings.protein ?? PROTEIN;
+  $('dProteinBar').style.width = Math.min(100, pr / low * 100) + '%';
+  $('dProteinBar').parentElement.classList.toggle('done', pr >= low);
+  $('dProteinMeta').textContent = pr >= low ? `✓ ${pr} g (target ${low === high ? low : `${low}–${high}`})` : `${low - pr} g to go (target ${low === high ? low : `${low}–${high}`})`;
   $('cCoffee').textContent = d.coffee || 0; $('cEnergy').textContent = d.energy || 0;
   if (document.activeElement !== $('dLastCaf')) $('dLastCaf').value = d.lastCaffeine ?? '';
   const notes = caffeineCheck(d, data.settings.bedtime);
@@ -1603,6 +1609,7 @@ $('dStairs').onchange = () => {
 };
 
 // ---------- plan settings ----------
+const PLAN_BENCH = WEEK_PLAN[1].items.find(i => i.key === 'bench').startWeight;
 $('planBtn').onclick = () => {
   const st = data.settings;
   $('pStart').value = st.planStart; $('pBed').value = st.bedtime; $('pSled').checked = !!st.sled;
@@ -1610,6 +1617,7 @@ $('planBtn').onclick = () => {
   $('planForm').querySelectorAll('[data-h]').forEach(c => c.checked = !!st.health?.[c.dataset.h]);
   const b = bodyInfo(), inches = b.cm && Math.round(b.cm / 2.54);
   $('pHeight').value = inches ? `${Math.floor(inches / 12)}'${inches % 12}"` : ''; $('pBorn').value = b.born ?? ''; $('pSex').value = b.sex ?? ''; $('pFat').value = b.fat ?? '';
+  $('pBench').value = (st.benchStart === undefined ? PLAN_BENCH : st.benchStart) ?? ''; [$('pProLow').value, $('pProHigh').value] = st.protein ?? PROTEIN;
   $('planDlg').showModal();
 };
 $('planForm').onsubmit = ev => {
@@ -1617,18 +1625,21 @@ $('planForm').onsubmit = ev => {
   const cm = parseHeight($('pHeight').value);
   if (Number.isNaN(cm)) return alert('Height should look like 5\'10" or 178 cm.');
   const body = { cm, born: +$('pBorn').value || null, sex: $('pSex').value || null, fat: +$('pFat').value || null };
+  const grams = [+$('pProLow').value, +$('pProHigh').value].filter(Boolean).sort((a, b) => a - b);
+  const protein = grams.length ? [grams[0], grams.at(-1)] : undefined, benchStart = +$('pBench').value || null;
   const health = Object.fromEntries([...$('planForm').querySelectorAll('[data-h]')].map(c => [c.dataset.h, c.checked]));
   data.settings = { ...data.settings, planStart: weekStart($('pStart').value), bedtime: $('pBed').value, sled: $('pSled').checked,
-    days: +($('planForm').querySelector('input[name=pDays]:checked')?.value ?? 5), health, body, updated: Date.now() };
+    days: +($('planForm').querySelector('input[name=pDays]:checked')?.value ?? 5), health, body, benchStart, protein, updated: Date.now() };
   $('planDlg').close(); save();
 };
 
 // One-time: bring in the plan's benchmarks and 12-week targets, then confirm starting numbers.
+// Stamped 1, older than any real edit: a new device's defaults must lose to saved data when sync is connected later.
 function applyPlanOnce() {
   if (data.settings.planApplied) return;
-  for (const m of PLAN_METRICS) if (!metricById(m.id)) data.metrics.push({ ...m, updated: Date.now() });
-  for (const [id, goal] of Object.entries(PLAN_GOALS)) { const m = metricById(id); if (m) Object.assign(m, { goal, updated: Date.now() }); }
-  data.settings = { ...data.settings, planApplied: true, updated: Date.now() };
+  for (const m of PLAN_METRICS) if (!metricById(m.id)) data.metrics.push({ ...m, updated: 1 });
+  for (const [id, goal] of Object.entries(PLAN_GOALS)) { const m = metricById(id); if (m) Object.assign(m, { goal, updated: 1 }); }
+  data.settings = { ...data.settings, planApplied: true, updated: 1 };
   save();
   openBaseline({ start: {}, goal: {} });
   $('baseDlg').querySelector('.hint').textContent = 'Your plan is loaded. Enter your starting numbers (body weight, mile time, push-ups, pull-ups). Leave the body weight goal blank and it\u2019s set to the 12-week target: 12 lb under your start.';

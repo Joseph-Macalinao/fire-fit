@@ -473,3 +473,12 @@ console.log('plan / shin / caffeine tests passed');
   assert.deepEqual(findFoods(ix, 'zzqx', parseFood('zzqx')).foods, []);
   console.log('food search tests passed');
 }
+
+// a new device's defaults (stamped 1) never replace saved settings or goals, whichever side they're on
+{
+  const { merge } = await import('./logic.js');
+  const mine = { metrics: [{ id: 'pushups', goal: 55, updated: 1766000000000 }], entries: [], settings: { protein: [170, 190], body: { cm: 178 }, updated: 1766000000000 } };
+  const blank = { metrics: [{ id: 'pushups', goal: 40, updated: 1 }], entries: [], settings: { benchStart: null, planApplied: true, updated: 1 } };
+  for (const m of [merge(mine, blank), merge(blank, mine)]) { assert.deepEqual(m.settings, mine.settings); assert.equal(m.metrics[0].goal, 55); }
+  console.log('new device tests passed');
+}
