@@ -1,4 +1,4 @@
-import { findExercise } from './exercises.js?v=1';
+import { EXERCISES, findExercise } from './exercises.js?v=1';
 import { fitReps } from './calories.js?v=9';
 
 // "12:30" -> 750 seconds, "1:02:03" -> 3723, "185" -> 185. NaN if not a number.
@@ -117,9 +117,13 @@ export function suggestSession(workouts, today, n = 4, cardio = []) {
   return recommend(workouts, today, cardio).filter(r => r.ratio < 1 && r.id !== 'cardio').slice(0, n).map(g => {
     const usedThisWeek = new Set(rows.filter(x => x.date >= start).map(x => norm(x.name)));
     const name = g.exercises.find(e => !usedThisWeek.has(norm(e))) ?? g.exercises[0];
-    const next = advise(workouts.filter(w => w.date <= today), name, g.id)?.next;
-    return { name, group: g.id, sets: next?.sets ?? 3, reps: next?.reps ?? '', weight: next?.weight ?? null, ...(next?.setList ? { setList: next.setList } : {}) };
+    return nextSets(workouts, name, g.id, today);
   });
+}
+// A workout row for an exercise, filled in from last time.
+export function nextSets(workouts, name, group, today) {
+  const next = advise(workouts.filter(w => w.date <= today), name, group)?.next;
+  return { name, group, sets: next?.sets ?? 3, reps: next?.reps ?? '', weight: next?.weight ?? null, ...(next?.setList ? { setList: next.setList } : {}) };
 }
 
 // ---------- cardio ----------
@@ -165,6 +169,16 @@ const worked = (name, group) => {
   const e = findExercise(name); // the list says which muscles for most exercises; the plan's own ones use the patterns above
   return e?.main ? [e.main, e.help] : WORKS.find(([re]) => re.test(name))?.slice(1) ?? GROUP_WORKS[group] ?? ['', ''];
 };
+export const MUSCLE_GROUPS = { Push: 'chest shoulders triceps', Pull: 'lats traps biceps', Arms: 'biceps triceps forearms', Legs: 'quads hamstrings glutes calves', Core: 'abs lowerback' };
+// Lifts that mainly work any of the muscles, best known first, taking turns between the muscles so each gets its share.
+export function exercisesFor(muscles, { avoid = [], shinPain = false } = {}) {
+  const out = new Map(), no = new Set(avoid.map(norm));
+  const all = EXERCISES.filter(e => e.group !== 'cardio' && !no.has(norm(e.name)) && !(shinPain && JARRING.test(e.name)))
+    .map(e => { const [main, help] = worked(e.name, e.group); return { name: e.name, group: e.group, main: main.split(' ').filter(Boolean), help: help.split(' ').filter(Boolean) }; });
+  const lists = muscles.map(m => all.filter(e => e.main.includes(m)));
+  for (let i = 0; lists.some(l => i < l.length); i++) for (const l of lists) if (l[i]) out.set(l[i].name, l[i]);
+  return [...out.values()];
+}
 // Hard sets per muscle over the last 7 days, and whether it should be trained:
 // fresh = little lately (under 4 sets, or none in 4 days), rest = 14+ sets this week or 6+ since yesterday, else ok.
 export function muscleStatus(workouts, cardio, today) {

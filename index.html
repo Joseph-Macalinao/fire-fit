@@ -257,6 +257,12 @@
   .muscles svg { width:100%; max-width:520px; display:block; margin:6px auto; } .muscles text { fill:var(--muted); font-size:11px; }
   .muscles .frame { fill:none; stroke:#4a4a52; } .muscles .skin { fill:#3a3a42; }
   .muscles .m-fresh { fill:#22b04a; } .muscles .m-ok { fill:#e8b923; } .muscles .m-rest { fill:#d93a3a; } .muscles svg [class^=m-] { stroke:var(--card); }
+  .muscles [data-m] { cursor:pointer; }
+  #pickMuscles { margin-top:8px; padding-top:8px; border-top:1px solid var(--line); } #pickMuscles i { width:8px; height:8px; border-radius:50%; }
+  #pickDlg .m-fresh { background:#22b04a; } #pickDlg .m-ok { background:#e8b923; } #pickDlg .m-rest { background:#d93a3a; }
+  .pick { display:flex; align-items:center; gap:10px; padding:8px 2px; border-bottom:1px solid var(--line); } .pick label { flex:1; display:flex; flex-direction:row; align-items:center; gap:10px; cursor:pointer; color:var(--text); font-size:.92rem; }
+  .pick input { width:20px; height:20px; flex:none; margin:0; } .pick small { display:block; color:var(--muted); font-weight:400; }
+  #pickDlg { padding-bottom:0; } #pickDlg .dlg-actions { position:sticky; bottom:0; background:var(--card); padding:10px 0 14px; } #pickDlg .chip span { padding:6px 10px; font-size:.8rem; } #pickHint { margin:8px 0 2px; } .pick input { accent-color:#ec4c2c; }
   .mrow { display:flex; gap:8px; font-size:.84rem; padding:4px 0; } .mrow i { flex:none; width:12px; height:12px; border-radius:50%; margin-top:4px; } .mrow span { color:var(--muted); }
   .mrow .m-fresh { background:#22b04a; } .mrow .m-ok { background:#e8b923; } .mrow .m-rest { background:#d93a3a; }
 
@@ -358,6 +364,7 @@
     <div class="eyebrow">Muscle readiness · last 7 days</div>
     <div id="muscleBody"></div>
     <div id="muscleKey"></div>
+    <button class="btn" data-pick style="width:100%;margin-top:8px">🎯 Pick lifts by muscle</button>
   </section>
 
   <div id="shinAlert"></div>
@@ -388,6 +395,7 @@
       <div><div class="eyebrow">This week</div><h2 id="weekTitle"></h2><p id="weekSub"></p></div>
       <button class="btn" id="startSuggested">Start suggested workout</button>
     </div>
+    <button class="btn" data-pick style="width:100%;margin-bottom:8px">🎯 Pick lifts by muscle</button>
     <details><summary>Weekly targets by area</summary><div class="groups" id="groups"></div></details>
     <details><summary id="sessionsTitle"></summary><div class="sessions" id="sessions"></div></details>
   </section>
@@ -541,6 +549,16 @@
   </form>
 </dialog>
 
+<dialog id="pickDlg">
+  <h3>What do you want to work?</h3>
+  <div class="chips" id="pickGroups"></div>
+  <div class="chips" id="pickMuscles"></div>
+  <p class="hint" id="pickHint" aria-live="polite"></p>
+  <div id="pickList"></div>
+  <button type="button" class="btn" id="pickMore" style="width:100%">Show more</button>
+  <div class="dlg-actions"><button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn primary" id="pickStart"></button></div>
+</dialog>
+
 <dialog id="woDlg" class="wide">
   <h3>Workout</h3>
   <form id="woForm">
@@ -623,11 +641,11 @@
 </dialog>
 
 <script type="module">
-import { parseValue, formatValue, progress, trend, merge, GROUPS, groupOf, weekStart, energyBalance, buildCircuit, swapMove, circuitText, recommend, suggestSession, parseDuration, pace, cardioWeeks, exerciseSeries, sinceStart, advise, outlook, summarizeSets, setsText, WEEK_PLAN, planFor, shinStatus, caffeineCheck, PROTEIN, periodStats, planSlot, varyDay, muscleStatus, MUSCLES, parseFood, fromUSDA, fromOFF, pickPortion, portionMacros, foodTotals } from './logic.js?v=14';
+import { parseValue, formatValue, progress, trend, merge, GROUPS, groupOf, weekStart, MUSCLE_GROUPS, exercisesFor, nextSets, energyBalance, buildCircuit, swapMove, circuitText, recommend, suggestSession, parseDuration, pace, cardioWeeks, exerciseSeries, sinceStart, advise, outlook, summarizeSets, setsText, WEEK_PLAN, planFor, shinStatus, caffeineCheck, PROTEIN, periodStats, planSlot, varyDay, muscleStatus, MUSCLES, parseFood, fromUSDA, fromOFF, pickPortion, portionMacros, foodTotals } from './logic.js?v=15';
 import { estimateKcal, exerciseKcal, moveOf, restKcal, movingKcal, DAILY_STEPS, parseHeight, entryOf, toField, toSaved, fitReps } from './calories.js?v=9';
 import { EXERCISES, closestExercise, suggestExercises } from './exercises.js?v=1';
 import { parseFoods, buildIndex, searchFoods, findFoods } from './foodsearch.js?v=1';
-import { howTo, figureSVG, alternatives, vitruvianSVG } from './technique.js?v=11';
+import { howTo, figureSVG, alternatives, vitruvianSVG } from './technique.js?v=12';
 // Raise a file's v= number when it changes, or browsers may pair this page with an old cached copy and break.
 
 const KEY = 'fireFitTracker', TOKEN_KEY = 'fireFitToken', GIST_KEY = 'fireFitGist';
@@ -985,6 +1003,39 @@ function openWorkout(rows, existing = null) {
   (rows.length ? rows : [{}]).forEach(addRow);
   $('woDlg').showModal();
 }
+// ---------- pick lifts by muscle ----------
+let pickOn = new Set(), picked = new Map(), pickShown = 12;
+function openPicker(muscles = []) {
+  pickOn = new Set(muscles); picked = new Map(); pickShown = 12;
+  renderPicker(); $('pickDlg').showModal();
+}
+function renderPicker() {
+  const st = muscleStatus(data.workouts, data.cardio, today()), names = l => l.map(m => MUSCLES[m]).join(', ');
+  const btn = (key, on, inner) => `<label class="chip"><input type="checkbox" data-k="${key}" ${on ? 'checked' : ''}><span>${inner}</span></label>`;
+  $('pickGroups').innerHTML = Object.entries(MUSCLE_GROUPS).map(([g, ms]) => btn(g, ms.split(' ').every(m => pickOn.has(m)), g)).join('');
+  $('pickMuscles').innerHTML = Object.entries(MUSCLES).map(([m, n]) => btn(m, pickOn.has(m), `<i class="m-${st[m].status}"></i>${n}`)).join('');
+  $('pickDlg').querySelectorAll('[data-k]').forEach(c => c.onchange = () => {
+    for (const m of (MUSCLE_GROUPS[c.dataset.k] ?? c.dataset.k).split(' ')) c.checked ? pickOn.add(m) : pickOn.delete(m);
+    pickShown = 12; renderPicker(); $('pickDlg').querySelector(`[data-k="${c.dataset.k}"]`).focus({ preventScroll: true });
+  });
+  const found = exercisesFor([...pickOn], { avoid: data.settings.avoid, shinPain: shinNow().latest?.pain > 0 }).filter(e => !picked.has(e.name));
+  const tired = [...pickOn].filter(m => st[m].status === 'rest');
+  $('pickHint').textContent = !pickOn.size ? 'Tap a group, or any muscles. Green is ready to train, red needs rest.'
+    : `${found.length} lifts.${tired.length ? ` ${names(tired)}: worked a lot lately, so go easy or let it recover.` : ''}`;
+  const list = [...picked.values(), ...found.slice(0, pickShown)];
+  $('pickList').innerHTML = list.map((e, i) => `<div class="pick"><label><input type="checkbox" data-e="${i}" ${picked.has(e.name) ? 'checked' : ''}><span>${esc(e.name)}<small>${names(e.main)}${e.help.length ? ` · helps ${names(e.help).toLowerCase()}` : ''}</small></span></label>
+    <button type="button" class="linkish" data-h="${i}" aria-label="How to do ${esc(e.name)}">How to ›</button></div>`).join('');
+  $('pickList').querySelectorAll('[data-e]').forEach(c => c.onchange = () => { const e = list[c.dataset.e]; c.checked ? picked.set(e.name, e) : picked.delete(e.name); pickCount(); });
+  $('pickList').querySelectorAll('[data-h]').forEach(b => b.onclick = () => openHow(list[b.dataset.h].name));
+  $('pickMore').hidden = found.length <= pickShown;
+  pickCount();
+}
+const pickCount = () => { $('pickStart').disabled = !picked.size; $('pickStart').textContent = picked.size ? `Start workout (${picked.size})` : 'Tick some lifts'; };
+$('pickMore').onclick = () => { pickShown += 20; renderPicker(); };
+$('pickStart').onclick = () => { $('pickDlg').close(); openWorkout([...picked.values()].map(e => nextSets(data.workouts, e.name, e.group, today()))); };
+document.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => openPicker());
+$('muscleBody').onclick = ev => { const m = ev.target.closest('[data-m]')?.dataset.m; if (m) openPicker([m]); };
+
 $('startSuggested').onclick = () => openWorkout(suggestSession(data.workouts, today(), 4, data.cardio));
 $('addRow').onclick = () => addRow().focus();
 $('woForm').onsubmit = ev => {

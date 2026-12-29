@@ -551,3 +551,18 @@ console.log('plan / shin / caffeine tests passed');
   for (const [job, most] of [['sit', 1.22], ['stand', 1.375], ['physical', 1.55]]) { const f = 1.08 + m({ job, steps: 3000 }) / restKcal(200, p, D); assert.ok(f > 1.15 && f <= most, job + f); }
   console.log('alive calories tests passed');
 }
+
+// lifts by muscle
+{
+  const { MUSCLES, MUSCLE_GROUPS, exercisesFor, nextSets } = await import('./logic.js');
+  for (const m of Object.keys(MUSCLES)) { const l = exercisesFor([m]); assert.ok(l.length >= 12 && l.every(e => e.main.includes(m) && e.group !== 'cardio'), m); }
+  for (const ms of Object.values(MUSCLE_GROUPS)) for (const m of ms.split(' ')) { assert.ok(m in MUSCLES); // every muscle of a group is on the first page
+    assert.ok(exercisesFor(ms.split(' ')).slice(0, 12).filter(e => e.main.includes(m)).length >= 2, m); }
+  const names = (...a) => exercisesFor(...a).map(e => e.name);
+  assert.equal(new Set(names(['quads', 'glutes'])).size, names(['quads', 'glutes']).length); assert.deepEqual(names([]), []);
+  assert.equal(names(['chest'])[0], 'Bench press'); assert.ok(!names(['chest'], { avoid: ['bench press'] }).includes('Bench press'));
+  assert.ok(names(['quads']).some(n => /jump/i.test(n)) && !names(['quads'], { shinPain: true }).some(n => /jump/i.test(n)));
+  const ws = [{ date: '2026-12-20', exercises: [{ name: 'Bench press', group: 'push', sets: 3, reps: '8', weight: 175 }] }];
+  assert.ok(nextSets(ws, 'Bench press', 'push', '2026-12-29').weight >= 175); assert.equal(nextSets(ws, 'Pec deck', 'push', '2026-12-29').weight, null);
+  console.log('muscle picker tests passed');
+}

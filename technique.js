@@ -1,4 +1,4 @@
-import { GROUPS, groupOf } from './logic.js?v=14';
+import { GROUPS, groupOf } from './logic.js?v=15';
 
 // How-to cards: a side-view stick-figure drawing (start -> finish) plus coaching cues.
 // Poses are joint points in a 120-wide frame, ground at y=112: h head, s shoulder, p hip,
@@ -445,7 +445,7 @@ export function figureSVG(fig) {
 
 // Front and back figures in the Vitruvian pose; each muscle takes the colour class of its status.
 export function vitruvianSVG(status) {
-  const m = (id, shape) => shape.replace('/>', ` class="m-${status[id].status}"/>`);
+  const m = (id, shape) => shape.replace('/>', ` class="m-${status[id].status}" data-m="${id}"/>`);
   const el = (cx, cy, rx, ry) => `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}"/>`;
   const both = half => half + `<g transform="translate(200 0) scale(-1 1)">${half}</g>`;
   const figure = (back, label, x) => {
