@@ -1469,11 +1469,11 @@ function renderStats() {
     [mon === weekStart(today()) ? 'This week' : 'That week', stats(mon, shiftDate(mon, 6))], ['Week before', stats(shiftDate(mon, -7), shiftDate(mon, -1))]];
   const rows = [['Lifting workouts', s => s.workouts], ['Sets', s => s.sets], ['Cardio sessions', s => s.sessions], ['Cardio minutes', s => Math.round(s.minutes)],
     ['Miles', s => Math.round(s.miles * 10) / 10], ['Workout calories', s => commas(s.kcal)],
-    ['Just being alive', s => commas(s.alive)], ['Job, walking, digestion', s => commas(s.daily)], ['Total burned', s => commas(s.burned)], ['Calories eaten', s => commas(s.eaten)], ['Eaten vs burned', s => s.diff === null ? '–' : Math.abs(s.diff) < 50 ? 'even' : `${commas(Math.abs(s.diff))} ${s.diff < 0 ? 'under' : 'over'}`]];
+    ['Maintenance', s => commas(s.alive + s.daily)], ['Total burned', s => commas(s.burned)], ['Calories eaten', s => commas(s.eaten)], ['Eaten vs burned', s => s.diff === null ? '–' : Math.abs(s.diff) < 50 ? 'even' : `${commas(Math.abs(s.diff))} ${s.diff < 0 ? 'under' : 'over'}`]];
   $('stats').innerHTML = `<tr><th></th>${cols.map(([h]) => `<th scope="col">${esc(h)}</th>`).join('')}</tr>`
     + rows.map(([label, f]) => `<tr><th scope="row">${label}</th>${cols.map(([, s]) => `<td>${f(s)}</td>`).join('')}</tr>`).join('');
   const { job, steps } = bodyInfo();
-  $('statsHint').innerHTML = `Burned numbers are estimates, and today counts up to now. Eaten vs burned only uses days with food logged.${job && steps != null ? '' : ' <button type="button" class="linkish" id="addJob">Add your job and steps</button> for a closer number.'}`;
+  $('statsHint').innerHTML = `Maintenance is being alive, your job, walking and digestion. Burned numbers are estimates, and today counts up to now. Eaten vs burned only uses days with food logged.${job && steps != null ? '' : ' <button type="button" class="linkish" id="addJob">Add your job and steps</button> for a closer number.'}`;
   if ($('addJob')) $('addJob').onclick = () => $('planBtn').click();
 }
 
@@ -1535,7 +1535,7 @@ function renderFood() {
     .map(([k, v, u]) => `<div class="tile"><div class="eyebrow">${k}</div><div class="big">${v}<small>${u}</small></div></div>`).join('');
   $('foodCompare').innerHTML = !list.length ? 'Add what you eat to see how it compares with what you burn.'
     : `<b style="color:var(--text)">${Math.abs(diff) < 50 ? 'About even with' : `${commas(Math.abs(diff))} kcal ${diff < 0 ? 'under' : 'over'}`} the day's burn.</b>
-      Burned: about ${commas(burned)} kcal for the full day (${commas(alive)} being alive, ${commas(daily)} job, walking and digestion, ${commas(burned - alive - daily)} workouts). Estimate based on ${esc(lb)} lb.`;
+      Burned: about ${commas(burned)} kcal for the full day (${commas(alive + daily)} maintenance + ${commas(burned - alive - daily)} workouts). Estimate based on ${esc(lb)} lb.`;
   $('foodList').innerHTML = list.map(f => `<div class="frow"><span>${esc(f.name)}<small>${[f.amount, `${commas(f.kcal)} kcal`, `P ${commas(f.protein)}`, `C ${commas(f.carbs)}`, `F ${commas(f.fat)}`].filter(Boolean).map(esc).join(' · ')}</small></span>
     <button class="x" data-food="${esc(f.id)}" aria-label="Delete ${esc(f.name)}">✕</button></div>`).join('');
   $('foodList').querySelectorAll('[data-food]').forEach(b => b.onclick = () => removeItem('food', b.dataset.food, 'food'));
