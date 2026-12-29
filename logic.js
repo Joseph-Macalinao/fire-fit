@@ -1,5 +1,5 @@
 import { findExercise } from './exercises.js?v=1';
-import { fitReps } from './calories.js?v=8';
+import { fitReps } from './calories.js?v=9';
 
 // "12:30" -> 750 seconds, "1:02:03" -> 3723, "185" -> 185. NaN if not a number.
 export function parseValue(text, isTime) {
@@ -505,7 +505,7 @@ export function energyBalance(food, from, to, { today, part }, aliveOn, movingOn
   let alive = 0, daily = 0, workout = 0, diff = null;
   for (let d = from; d <= to && d <= today; d = shift(d, 1)) {
     const share = d === today ? part : 1, rest = aliveOn(d) * share, eaten = foodTotals(food, d).kcal, w = workoutOn(d);
-    const other = movingOn(d) * share + DIGESTION * Math.max(eaten, rest); // food not logged: assume you ate at least what resting burns
+    const other = movingOn(d, share) + DIGESTION * Math.max(eaten, rest); // food not logged: assume you ate at least what resting burns
     alive += rest; daily += other; workout += w;
     if (food.some(f => f.date === d)) diff = (diff ?? 0) + eaten - rest - other - w;
   }

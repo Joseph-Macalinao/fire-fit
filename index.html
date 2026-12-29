@@ -247,6 +247,8 @@
   .line > summary > span:last-child { color:var(--muted); font-size:.82rem; }
   .line > summary .good { color:var(--good); } .line > summary .bad { color:var(--bad); }
   .line .wo-btns { margin:8px 0 12px; }
+  #stepsRow { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:8px 4px; font-size:.86rem; color:var(--muted); }
+  #dSteps { width:110px; background:var(--card2); border:1px solid var(--line); border-radius:10px; padding:8px 10px; text-align:right; font-size:1rem; }
   .stats td, .stats th { padding:6px 4px; text-align:right; } .stats th { font-size:.75rem; color:var(--muted); font-weight:600; }
   .stats tr > :first-child { text-align:left; color:var(--muted); font-weight:500; } .stats td { font-weight:700; }
   .extra { display:flex; width:100%; gap:8px; text-align:left; background:var(--card2); border:1px solid var(--line); border-radius:14px; padding:10px 14px; font-size:.88rem; }
@@ -337,6 +339,8 @@
   <section class="panel">
     <div class="eyebrow">Stats</div>
     <table class="stats" id="stats"></table>
+    <label id="stepsRow"><span id="stepsLabel"></span>
+      <input id="dSteps" type="number" inputmode="numeric" min="0" max="100000" step="1"></label>
     <p class="hint" id="statsHint"></p>
   </section>
 
@@ -484,7 +488,7 @@
         <label>Sex <select id="pSex"><option value="">–</option><option value="m">Male</option><option value="f">Female</option></select></label>
         <label>Body fat % <input id="pFat" type="number" inputmode="decimal" min="3" max="60" step="any" placeholder="Optional"></label>
         <label>Job <select id="pJob"><option value="">–</option><option value="sit">Mostly sitting</option><option value="stand">Mostly on my feet</option><option value="physical">Physical work</option></select></label>
-        <label>Steps a day <input id="pSteps" type="number" inputmode="numeric" min="0" max="60000" step="1" placeholder="3000"></label></div>
+        <label>Usual steps a day <input id="pSteps" type="number" inputmode="numeric" min="0" max="60000" step="1" placeholder="5000"></label></div>
       <p class="hint">Steps: leave out work and workouts, they're counted separately.</p></fieldset>
     <label>Plan start (week 1 Monday) <input id="pStart" type="date" required></label>
     <fieldset><legend>Days per week</legend><div class="chips"><label class="chip"><input type="radio" name="pDays" value="4"><span>4 days (skip the easy cardio day)</span></label>
@@ -619,11 +623,11 @@
 </dialog>
 
 <script type="module">
-import { parseValue, formatValue, progress, trend, merge, GROUPS, groupOf, weekStart, energyBalance, buildCircuit, swapMove, circuitText, recommend, suggestSession, parseDuration, pace, cardioWeeks, exerciseSeries, sinceStart, advise, outlook, summarizeSets, setsText, WEEK_PLAN, planFor, shinStatus, caffeineCheck, PROTEIN, periodStats, planSlot, varyDay, muscleStatus, MUSCLES, parseFood, fromUSDA, fromOFF, pickPortion, portionMacros, foodTotals } from './logic.js?v=13';
-import { estimateKcal, exerciseKcal, moveOf, restKcal, movingKcal, parseHeight, entryOf, toField, toSaved, fitReps } from './calories.js?v=8';
+import { parseValue, formatValue, progress, trend, merge, GROUPS, groupOf, weekStart, energyBalance, buildCircuit, swapMove, circuitText, recommend, suggestSession, parseDuration, pace, cardioWeeks, exerciseSeries, sinceStart, advise, outlook, summarizeSets, setsText, WEEK_PLAN, planFor, shinStatus, caffeineCheck, PROTEIN, periodStats, planSlot, varyDay, muscleStatus, MUSCLES, parseFood, fromUSDA, fromOFF, pickPortion, portionMacros, foodTotals } from './logic.js?v=14';
+import { estimateKcal, exerciseKcal, moveOf, restKcal, movingKcal, DAILY_STEPS, parseHeight, entryOf, toField, toSaved, fitReps } from './calories.js?v=9';
 import { EXERCISES, closestExercise, suggestExercises } from './exercises.js?v=1';
 import { parseFoods, buildIndex, searchFoods, findFoods } from './foodsearch.js?v=1';
-import { howTo, figureSVG, alternatives, vitruvianSVG } from './technique.js?v=10';
+import { howTo, figureSVG, alternatives, vitruvianSVG } from './technique.js?v=11';
 // Raise a file's v= number when it changes, or browsers may pair this page with an old cached copy and break.
 
 const KEY = 'fireFitTracker', TOKEN_KEY = 'fireFitToken', GIST_KEY = 'fireFitGist';
@@ -1460,7 +1464,7 @@ function renderMuscles() {
   }).join('');
 }
 
-const balance = (from, to, clock) => energyBalance(data.food, from, to, clock, d => restKcal(weightOn(d), bodyInfo(), d), d => movingKcal(weightOn(d), bodyInfo()),
+const balance = (from, to, clock) => energyBalance(data.food, from, to, clock, d => restKcal(weightOn(d), bodyInfo(), d), (d, share) => movingKcal(weightOn(d), bodyInfo(), share, data.daily.find(x => x.id === 'day-' + d)?.steps),
   d => periodStats(data.workouts, data.cardio, d, d, workoutKcal, cardioKcal).kcal);
 function renderStats() {
   const now = new Date(), clock = { today: today(), part: (now.getHours() * 60 + now.getMinutes()) / 1440 };
@@ -1472,8 +1476,11 @@ function renderStats() {
     ['Maintenance', s => commas(s.alive + s.daily)], ['Total burned', s => commas(s.burned)], ['Calories eaten', s => commas(s.eaten)], ['Eaten vs burned', s => s.diff === null ? '–' : Math.abs(s.diff) < 50 ? 'even' : `${commas(Math.abs(s.diff))} ${s.diff < 0 ? 'under' : 'over'}`]];
   $('stats').innerHTML = `<tr><th></th>${cols.map(([h]) => `<th scope="col">${esc(h)}</th>`).join('')}</tr>`
     + rows.map(([label, f]) => `<tr><th scope="row">${label}</th>${cols.map(([, s]) => `<td>${f(s)}</td>`).join('')}</tr>`).join('');
-  const { job, steps } = bodyInfo();
-  $('statsHint').innerHTML = `Maintenance is being alive, your job, walking and digestion. Burned numbers are estimates, and today counts up to now. Eaten vs burned only uses days with food logged.${job && steps != null ? '' : ' <button type="button" class="linkish" id="addJob">Add your job and steps</button> for a closer number.'}`;
+  const { job, steps } = bodyInfo(), usual = steps ?? DAILY_STEPS;
+  $('stepsRow').hidden = viewDate > today();
+  $('stepsLabel').textContent = `Steps ${viewDate === today() ? 'so far today' : longDate(viewDate)}`;
+  $('dSteps').value = data.daily.find(x => x.id === 'day-' + viewDate)?.steps ?? ''; $('dSteps').placeholder = commas(usual);
+  $('statsHint').innerHTML = `Blank steps count as ${commas(usual)} a day; leave out work and workouts. Maintenance is an estimate of being alive, job, walking and digestion, up to now. Eaten vs burned only uses days with food logged.${job ? '' : ' <button type="button" class="linkish" id="addJob">Add your job</button> for a closer number.'}`;
   if ($('addJob')) $('addJob').onclick = () => $('planBtn').click();
 }
 
@@ -1716,6 +1723,7 @@ $('dWeight').onchange = () => {
 };
 $('dProtein').onchange = () => { const d = dayRec(); d.protein = $('dProtein').value === '' ? null : Math.max(0, Math.round(Number($('dProtein').value))); touch(d); };
 document.querySelectorAll('[data-caf]').forEach(b => b.onclick = () => { const d = dayRec(), k = b.dataset.caf; d[k] = Math.max(0, (d[k] || 0) + Number(b.dataset.d)); touch(d); });
+$('dSteps').onchange = () => { const d = dayRec(viewDate), v = $('dSteps').value; d.steps = v === '' ? null : Math.min(100000, Math.max(0, Math.round(+v))); touch(d); };
 $('dLastCaf').onchange = () => { const d = dayRec(); d.lastCaffeine = $('dLastCaf').value || null; touch(d); };
 $('dStairs').onchange = () => {
   const d = dayRec(), v = $('dStairs').value === '' ? null : Number($('dStairs').value);

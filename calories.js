@@ -23,10 +23,11 @@ const ageOn = (p, date) => p.born ? Number(String(date ?? new Date().toISOString
 // Job and everyday walking per day, on top of resting. Job: energy above rest (METs, low end of the Compendium's range
 // for sitting, standing and manual work) for 40 hours a week, spread over 7 days. Steps: 0.5 kcal per kg per km.
 const JOB_METS = { sit: 0.3, stand: 0.8, physical: 1.5 }, WORK_HOURS = 40 / 7;
-export const DAILY_STEPS = 3000; // when not filled in
-export function movingKcal(lb, p = {}) {
-  const kg = lb * KG, km = (p.steps ?? DAILY_STEPS) * 0.41 * (p.cm || 170) / 1e5;
-  return Math.round(kg * ((JOB_METS[p.job] ?? JOB_METS.sit) * WORK_HOURS + 0.5 * km));
+export const DAILY_STEPS = 5000; // when not filled in
+// `share` = how much of the day has gone; `walked` = steps typed in for that day, already taken, so counted in full.
+export function movingKcal(lb, p = {}, share = 1, walked = null) {
+  const kg = lb * KG, km = (walked ?? (p.steps ?? DAILY_STEPS) * share) * 0.41 * (p.cm || 170) / 1e5;
+  return Math.round(kg * ((JOB_METS[p.job] ?? JOB_METS.sit) * WORK_HOURS * share + 0.5 * km));
 }
 // Resting burn per day: Mifflin-St Jeor when height, age and sex are known, else about 10 kcal per lb.
 export function restKcal(lb, p = {}, date) {
