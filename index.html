@@ -277,6 +277,11 @@
   .wrow .name { grid-column:1/5; } .wrow .x { grid-column:5; justify-self:end; } .wrow .grpsel { grid-column:1/3; }
   .wrow input, .wrow select { background:var(--card); padding:9px 10px; min-width:0; width:100%; }
   .wrow .x { align-self:end; font-size:1.1rem; padding:9px 6px; }
+  .wrow, .base-row { position:relative; }
+  .sugg { position:absolute; left:10px; right:10px; z-index:5; background:var(--card); border:1px solid #ff8a3d; border-radius:12px; overflow:hidden; box-shadow:0 10px 28px #000a; }
+  .sugg button { display:flex; justify-content:space-between; align-items:center; gap:10px; width:100%; min-height:44px; padding:8px 12px; border:0; border-top:1px solid var(--line); background:none; color:var(--text); font:inherit; font-size:.92rem; text-align:left; cursor:pointer; }
+  .sugg button:first-child { border-top:0; } .sugg button.on, .sugg button:hover { background:var(--card2); } .sugg small { color:var(--muted); font-size:.72rem; white-space:nowrap; }
+  .fixed { grid-column:1/-1; font-size:.78rem; color:var(--muted); } .rowkcal { flex:1; font-size:.76rem; color:var(--muted); } td.kc { color:var(--muted); text-align:right; white-space:nowrap; }
   #woRows { display:flex; flex-direction:column; gap:10px; }
   .row-tools, .setlist { grid-column:1/-1; }
   .row-tools { display:flex; justify-content:flex-end; margin-top:-2px; }
@@ -440,11 +445,10 @@
 <dialog id="foodDlg">
   <h3 id="foodDlgTitle"></h3>
   <form id="foodSearch">
-    <label>What did you eat? <input id="foodText" autocomplete="off" required placeholder="2 eggs, 8 oz steak, big mac…"></label>
+    <label>What did you eat? <input id="foodText" autocomplete="off" required placeholder="meatball sub from subway, 2 eggs…"></label>
     <div class="dlg-actions" style="justify-content:flex-start"><button class="btn primary">Look it up</button><button type="button" class="btn" id="foodManual">Type it in myself</button></div>
   </form>
   <p class="hint" id="foodMsg" role="status" style="margin:10px 0"></p>
-  <div class="results" id="foodResults"></div>
   <form id="foodForm" hidden>
     <label>Food <input id="fName" required autocomplete="off"></label>
     <div class="two" id="fPortionRow"><label>How many <input id="fQty" type="number" min="0" step="any" inputmode="decimal"></label><label>Portion <select id="fPortion"></select></label></div>
@@ -452,15 +456,22 @@
       <label>Carbs g <input id="fCarbs" type="number" min="0" step="any" inputmode="decimal"></label><label>Fat g <input id="fFat" type="number" min="0" step="any" inputmode="decimal"></label></div>
     <div class="dlg-actions"><button class="btn primary">Add it</button></div>
   </form>
+  <div class="results" id="foodResults" style="margin-top:12px"></div>
+  <button type="button" class="btn" id="foodOnline" style="width:100%;margin-top:8px" hidden>Not it? Search packaged brands online</button>
   <details><summary>Hitting the lookup limit?</summary>
-    <p class="hint">Lookups use USDA's shared key, which only allows a few an hour. <a href="https://fdc.nal.usda.gov/api-key-signup" target="_blank" rel="noopener">Get your own free key</a> and paste it here. It stays on this device.</p>
+    <p class="hint">Most foods and chain restaurants are built in, with no limit. Packaged brands use USDA's shared key, which only allows a few lookups an hour. <a href="https://fdc.nal.usda.gov/api-key-signup" target="_blank" rel="noopener">Get your own free key</a> and paste it here. It stays on this device.</p>
     <input id="foodKey" autocomplete="off" aria-label="USDA key" placeholder="USDA key (optional)" style="margin-top:6px"></details>
   <div class="dlg-actions"><button type="button" class="btn" data-close>Close</button></div>
 </dialog>
 
 <dialog id="planDlg">
-  <h3>Plan settings</h3>
+  <h3>Plan &amp; body settings</h3>
   <form id="planForm">
+    <fieldset><legend>About you <em>(makes calories more accurate)</em></legend>
+      <div class="two"><label>Height <input id="pHeight" autocomplete="off" placeholder="5'10&quot; or 178 cm"></label>
+        <label>Birth year <input id="pBorn" type="number" inputmode="numeric" min="1920" max="2020" step="1" placeholder="1998"></label>
+        <label>Sex <select id="pSex"><option value="">–</option><option value="m">Male</option><option value="f">Female</option></select></label>
+        <label>Body fat % <input id="pFat" type="number" inputmode="decimal" min="3" max="60" step="any" placeholder="Optional"></label></div></fieldset>
     <label>Plan start (week 1 Monday) <input id="pStart" type="date" required></label>
     <fieldset><legend>Days per week</legend><div class="chips"><label class="chip"><input type="radio" name="pDays" value="4"><span>4 days (skip the easy cardio day)</span></label>
       <label class="chip"><input type="radio" name="pDays" value="5"><span>5 days</span></label></div></fieldset>
@@ -516,7 +527,6 @@
     <button type="button" class="btn" id="addRow">+ Exercise</button>
     <div class="dlg-actions"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary">Save workout</button></div>
   </form>
-  <datalist id="exList"></datalist>
 </dialog>
 
 <dialog id="cardioDlg">
@@ -538,6 +548,10 @@
     <div class="two">
       <label>Avg heart rate <input id="cHr" type="number" min="30" max="250" step="1" inputmode="numeric" placeholder="bpm"></label>
       <label>Max heart rate <input id="cHrMax" type="number" min="30" max="250" step="1" inputmode="numeric" placeholder="bpm"></label>
+    </div>
+    <div class="two">
+      <label>Incline <input id="cIncline" type="number" min="0" max="40" step="any" inputmode="decimal" placeholder="%"></label>
+      <label>Avg watts <input id="cWatts" type="number" min="0" step="1" inputmode="numeric" placeholder="bike or rower"></label>
     </div>
     <label>Vest / pack weight <input id="cVest" type="number" min="0" step="any" inputmode="decimal" placeholder="lb, for vest stairs or rucks"></label>
     <label>Notes <textarea id="cNotes" placeholder="Intervals, route, how it felt…"></textarea></label>
@@ -574,9 +588,12 @@
 </dialog>
 
 <script type="module">
-import { parseValue, formatValue, progress, trend, merge, GROUPS, groupOf, weekStart, recommend, suggestSession, parseDuration, pace, cardioWeeks, exerciseSeries, sinceStart, advise, outlook, summarizeSets, setsText, WEEK_PLAN, planFor, shinStatus, caffeineCheck, PROTEIN, estimateKcal, periodStats, planSlot, varyDay, muscleStatus, MUSCLES, parseFood, fromUSDA, fromOFF, pickPortion, portionMacros, foodTotals, restKcal } from './logic.js?v=4';
-import { howTo, figureSVG, alternatives, vitruvianSVG } from './technique.js?v=2';
-// Raise both v= numbers when those files change, or browsers may pair this page with an old cached copy and break.
+import { parseValue, formatValue, progress, trend, merge, GROUPS, groupOf, weekStart, recommend, suggestSession, parseDuration, pace, cardioWeeks, exerciseSeries, sinceStart, advise, outlook, summarizeSets, setsText, WEEK_PLAN, planFor, shinStatus, caffeineCheck, PROTEIN, periodStats, planSlot, varyDay, muscleStatus, MUSCLES, parseFood, fromUSDA, fromOFF, pickPortion, portionMacros, foodTotals } from './logic.js?v=6';
+import { estimateKcal, exerciseKcal, moveOf, restKcal, parseHeight } from './calories.js?v=1';
+import { closestExercise, suggestExercises } from './exercises.js?v=1';
+import { parseFoods, buildIndex, searchFoods, findFoods } from './foodsearch.js?v=1';
+import { howTo, figureSVG, alternatives, vitruvianSVG } from './technique.js?v=3';
+// Raise a file's v= number when it changes, or browsers may pair this page with an old cached copy and break.
 
 const KEY = 'fireFitTracker', TOKEN_KEY = 'fireFitToken', GIST_KEY = 'fireFitGist';
 const GIST_DESC = 'Fire Fit Tracker sync', GIST_FILE = 'fire-fit.json';
@@ -740,13 +757,14 @@ const groupLabel = id => GROUPS.find(g => g.id === id)?.label ?? id;
 const setsReps = x => x.sets && x.reps ? `${x.sets}×${x.reps}` : x.sets ? `${x.sets} sets` : x.reps || '';
 const exText = x => setsText(x) ? `${x.name} ${setsText(x)}` : [x.name, setsReps(x), x.weight ? '@' + x.weight : ''].filter(Boolean).join(' ');
 
-// Body weight on that date (else the first one logged, else a light 150 lb so the estimate stays low).
+// Body weight on that date (else the first one logged, else 150 lb).
 const weightOn = date => {
   const es = data.entries.filter(e => e.metricId === 'bodyweight').sort((a, b) => a.date.localeCompare(b.date));
   return (es.filter(e => e.date <= date).at(-1) ?? es[0])?.value ?? 150;
 };
-const workoutKcal = w => estimateKcal({ exercises: w.exercises }, weightOn(w.date));
-const cardioKcal = c => c.calories ?? estimateKcal({ cardio: [c] }, weightOn(c.date)); // a number you typed in wins
+const bodyInfo = () => data.settings.body ?? {}; // height, birth year, sex, body fat
+const workoutKcal = w => estimateKcal({ exercises: w.exercises }, weightOn(w.date), bodyInfo(), w.date);
+const cardioKcal = c => c.calories ?? estimateKcal({ cardio: [c] }, weightOn(c.date), bodyInfo(), c.date); // a number you typed in wins
 const kcalText = c => c.calories ? `${c.calories} kcal` : cardioKcal(c) ? `~${cardioKcal(c)} kcal est.` : '';
 
 function renderWeek() {
@@ -776,11 +794,41 @@ function renderWeek() {
   $('sessions').querySelectorAll('[data-del-wo]').forEach(b => b.onclick = () => removeItem(b.dataset.key, b.dataset.delWo, 'workout'));
 }
 
-$('exList').innerHTML = GROUPS.flatMap(g => g.exercises).map(e => `<option value="${esc(e)}">`).join('');
+// Exercise names already logged, newest first.
+const loggedNames = () => [...new Map([...data.workouts].sort((a, b) => b.date.localeCompare(a.date)).flatMap(w => w.exercises.map(x => x.name)).reverse().map(n => [n.toLowerCase(), n])).values()].reverse();
+// Our own list under the box: the browser's built-in one barely shows on phones.
+function suggestOn(input, onPick) {
+  const box = document.createElement('div'), mine = loggedNames();
+  let at = -1;
+  box.className = 'sugg'; box.hidden = true; box.id = 'sugg' + uid(); box.setAttribute('role', 'listbox');
+  for (const [k, v] of [['role', 'combobox'], ['aria-autocomplete', 'list'], ['aria-expanded', 'false'], ['aria-controls', box.id], ['autocapitalize', 'sentences'], ['spellcheck', 'false'], ['enterkeyhint', 'next']]) input.setAttribute(k, v);
+  const hide = () => { box.hidden = true; at = -1; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); };
+  const pick = name => { input.value = name; hide(); onPick(name); };
+  const mark = i => { at = i; [...box.children].forEach((b, n) => { b.classList.toggle('on', n === i); b.setAttribute('aria-selected', n === i); }); input.setAttribute('aria-activedescendant', box.children[i].id); };
+  const show = () => {
+    const names = suggestExercises(input.value, mine);
+    if (!names.length) return hide();
+    box.innerHTML = names.map((n, i) => `<button type="button" role="option" tabindex="-1" id="${box.id}-${i}" aria-selected="false"><span>${esc(n)}</span><small>${mine.includes(n) ? 'Logged before' : esc(groupLabel(groupOf(n)) ?? '')}</small></button>`).join('');
+    [...box.children].forEach((b, i) => b.onclick = () => pick(names[i]));
+    box.style.top = input.getBoundingClientRect().bottom - box.parentElement.getBoundingClientRect().top + 4 + 'px';
+    box.hidden = false; at = -1; input.setAttribute('aria-expanded', 'true');
+  };
+  box.onmousedown = ev => ev.preventDefault(); // keep the cursor in the box while a suggestion is tapped
+  input.addEventListener('input', show); input.addEventListener('focus', show); input.addEventListener('blur', hide);
+  input.addEventListener('keydown', ev => {
+    const n = box.hidden ? 0 : box.children.length;
+    if (n && (ev.key === 'ArrowDown' || ev.key === 'ArrowUp')) { ev.preventDefault(); mark(ev.key === 'ArrowDown' ? (at + 1) % n : (at <= 0 ? n : at) - 1); }
+    else if (n && ev.key === 'Escape') { ev.preventDefault(); hide(); }
+    else if (ev.key === 'Enter') { ev.preventDefault(); if (at >= 0) box.children[at].click(); else onPick(null); } // Enter moves on instead of saving a half-typed workout
+  });
+  input.closest('.wrow, .base-row').append(box);
+}
+// The name on the list a typed one was meant to be; names you've logged on purpose are left alone.
+const fixedName = text => { const t = text.trim(); return !t || loggedNames().includes(t) ? t : closestExercise(t)?.name ?? t; };
 function addRow(x = {}) {
   const row = document.createElement('div');
   row.className = 'wrow';
-  row.innerHTML = `<label class="name">Exercise <input list="exList" autocomplete="off" placeholder="Back squat"></label>
+  row.innerHTML = `<label class="name">Exercise <input autocomplete="off" placeholder="Start typing: bench, row, squat…"></label>
     <button type="button" class="x" aria-label="Remove exercise">✕</button>
     <label class="grpsel">Group <select><option value="">Other (not counted)</option>${GROUPS.map(g => `<option value="${g.id}">${esc(g.label)}</option>`).join('')}</select></label>
     <label class="f-sets">Sets <input type="number" min="1" step="1" inputmode="numeric" placeholder="–"></label>
@@ -788,7 +836,7 @@ function addRow(x = {}) {
     <label class="f-wt">Weight <input type="number" min="0" step="any" inputmode="decimal" placeholder="lb"></label>
     <div class="setlist" hidden><div class="sethead"><span></span><span>Reps</span><span>Weight (lb)</span><span></span></div>
       <div class="sets-lines"></div><button type="button" class="mini addset">+ Add set</button></div>
-    <div class="row-tools"><button type="button" class="linkish perset"></button></div>
+    <div class="fixed" hidden></div><div class="row-tools"><span class="rowkcal"></span><button type="button" class="linkish perset"></button></div>
     <div class="advice" hidden></div>`;
   const q = sel => row.querySelector(sel);
   const name = q('.name input'), sets = q('.f-sets input'), reps = q('.f-reps input'), weight = q('.f-wt input'), group = q('select');
@@ -846,11 +894,42 @@ function addRow(x = {}) {
       setMode(!!n.setList);
     };
   };
-  name.oninput = () => { const g = groupOf(name.value); if (g) group.value = g; showAdvice(); };
-  showAdvice();
+  const kcalEl = q('.rowkcal'), showKcal = () => {
+    const x = readRow(row), move = moveOf(x.name, x.group);
+    kcalEl.textContent = !x.name || !(x.sets || x.reps) ? '' : [`~${exerciseKcal(x, weightOn($('woDate').value), bodyInfo(), $('woDate').value)} kcal`, move.pair || move.carry === 2 ? 'weight per hand' : '', move.side ? 'reps per side' : ''].filter(Boolean).join(' · ');
+  };
+  const named = () => { const g = groupOf(name.value); if (g) group.value = g; showAdvice(); showKcal(); };
+  const note = q('.fixed');
+  // A near miss becomes the exercise it was meant to be, with a way back.
+  let keep = '';
+  row.fixName = () => {
+    const typed = name.value.trim(), to = fixedName(typed);
+    if (!typed || typed === keep || to === typed) return;
+    name.value = to; named();
+    if (to.toLowerCase() === typed.toLowerCase()) return;
+    note.innerHTML = `Changed “${esc(typed)}” to <b>${esc(to)}</b>. <button type="button" class="linkish">Undo</button>`;
+    note.querySelector('button').onclick = () => { name.value = keep = typed; note.hidden = true; named(); };
+    setTimeout(() => { note.hidden = false; }, 250); // after the tap that left the box, so nothing moves under it
+  };
+  name.oninput = () => { note.hidden = true; named(); };
+  name.addEventListener('blur', row.fixName);
+  row.addEventListener('input', showKcal); group.addEventListener('change', showKcal);
+  row.addEventListener('click', () => setTimeout(showKcal)); // set lines added or removed, advice used
+  showAdvice(); showKcal();
   row.querySelector('.x').onclick = () => row.remove();
   $('woRows').append(row);
+  suggestOn(name, picked => { if (picked) named(); (row.dataset.mode === 'sets' ? lines.querySelector('input') : sets)?.focus(); });
   return name;
+}
+function readRow(row) {
+  const q = sel => row.querySelector(sel), base = { name: q('.name input').value.trim(), group: q('select').value };
+  if (row.dataset.mode === 'sets') {
+    const setList = row.readSets();
+    if (setList.length) return { ...base, ...summarizeSets(setList), setList }; // summary keeps charts/advice/volume working
+  }
+  const w = q('.f-wt input').value;
+  return { ...base, sets: parseInt(q('.f-sets input').value, 10) || null, reps: q('.f-reps input').value.trim(),
+    weight: w === '' || Number.isNaN(Number(w)) ? null : Number(w) };
 }
 let editingWo = null;
 function openWorkout(rows, existing = null) {
@@ -863,16 +942,7 @@ $('startSuggested').onclick = () => openWorkout(suggestSession(data.workouts, to
 $('addRow').onclick = () => addRow().focus();
 $('woForm').onsubmit = ev => {
   ev.preventDefault();
-  const exercises = [...$('woRows').children].map(row => {
-    const q = sel => row.querySelector(sel), base = { name: q('.name input').value.trim(), group: q('select').value };
-    if (row.dataset.mode === 'sets') {
-      const setList = row.readSets();
-      if (setList.length) return { ...base, ...summarizeSets(setList), setList }; // summary keeps charts/advice/volume working
-    }
-    const w = q('.f-wt input').value;
-    return { ...base, sets: parseInt(q('.f-sets input').value, 10) || null, reps: q('.f-reps input').value.trim(),
-      weight: w === '' || Number.isNaN(Number(w)) ? null : Number(w) };
-  }).filter(x => x.name); // blank rows are ignored
+  const exercises = [...$('woRows').children].map(row => { row.fixName(); return readRow(row); }).filter(x => x.name); // blank rows are ignored
   if (!exercises.length) return alert('Add at least one exercise name.');
   const fields = { date: $('woDate').value, exercises, updated: Date.now() };
   if (editingWo) Object.assign(editingWo, fields); else data.workouts.push({ id: uid(), ...fields });
@@ -967,8 +1037,9 @@ function openBaseline(defaults = null) {
     const first = series.find(ex => liftKey(ex.name) === liftKey(n))?.points[0];
     return `<div class="base-row"><span>${esc(n)}</span><span class="ro">${first ? esc(first.value) + ' lb' : '—'}</span>
       <input data-lift="${esc(n)}" aria-label="${esc(n)} goal" type="number" min="0" step="any" inputmode="decimal" placeholder="lb" value="${liftGoal(n) ?? ''}"></div>`;
-  }).join('') + `<div class="base-row"><input id="newLift" list="exList" autocomplete="off" placeholder="Add another lift…" aria-label="Another lift"><span class="ro">—</span>
+  }).join('') + `<div class="base-row"><input id="newLift" autocomplete="off" placeholder="Add another lift…" aria-label="Another lift"><span class="ro">—</span>
       <input id="newLiftGoal" type="number" min="0" step="any" inputmode="decimal" placeholder="lb" aria-label="Its goal"></div>`;
+  suggestOn($('newLift'), () => $('newLiftGoal').focus());
   $('baseDlg').showModal();
 }
 $('startBtn').onclick = () => openBaseline();
@@ -984,7 +1055,7 @@ $('baseForm').onsubmit = ev => {
     updates.push([m, v, g]);
   }
   const lifts = [...$('liftList').querySelectorAll('[data-lift]')].map(i => [i.dataset.lift, i.value]);
-  if ($('newLift').value.trim()) lifts.push([$('newLift').value.trim(), $('newLiftGoal').value]);
+  if ($('newLift').value.trim()) lifts.push([fixedName($('newLift').value), $('newLiftGoal').value]);
   for (const [, v] of lifts) if (v !== '' && !(Number(v) >= 0)) return alert('Lift goals should be a weight in lb.');
   for (const [m, v, g] of updates) {
     // replace the old starting entry (entries don't change in place, so sync sees a delete + add)
@@ -1017,7 +1088,7 @@ function renderHistory() {
     <div class="panel fold">${ws.map(w => `<details class="line wo">
       <summary><span>${esc(longDate(w.date))}</span><span>${w.exercises.length} exercise${w.exercises.length > 1 ? 's' : ''} · ~${workoutKcal(w)} kcal</span></summary>
       <table>${w.exercises.map(x => `<tr><td><span class="grp-dot" title="${esc(groupLabel(x.group))}"></span>${esc(x.name)}</td>
-        ${setsText(x) ? `<td colspan="2">${esc(setsText(x).replaceAll('×', ' × '))}${x.weight ? ' lb' : ''}</td>` : `<td>${esc(setsReps(x).replace('×', ' × '))}</td><td>${x.weight ? esc(x.weight) + ' lb' : ''}</td>`}</tr>`).join('')}</table>
+        ${setsText(x) ? `<td colspan="2">${esc(setsText(x).replaceAll('×', ' × '))}${x.weight ? ' lb' : ''}</td>` : `<td>${esc(setsReps(x).replace('×', ' × '))}</td><td>${x.weight ? esc(x.weight) + ' lb' : ''}</td>`}<td class="kc">${exerciseKcal(x, weightOn(w.date), bodyInfo(), w.date)} kcal</td></tr>`).join('')}</table>
       <div class="wo-btns"><button class="mini" data-wo="${esc(w.id)}" data-act="repeat">Repeat</button><button class="mini" data-wo="${esc(w.id)}" data-act="edit">Edit</button>
           <button class="mini danger" data-wo="${esc(w.id)}" data-act="del" aria-label="Delete workout">✕</button></div></details>`).join('')}</div>`).join('');
   $('history').querySelectorAll('[data-wo]').forEach(b => b.onclick = () => {
@@ -1048,7 +1119,7 @@ function renderCardio() {
   $('cardioList').innerHTML = list.length ? list.map(c => {
     const stats = [c.seconds ? dur(c.seconds) : '', c.distance ? `${c.distance} mi` : '', pace(c) ? `${dur(pace(c))}/mi` : '',
       c.hr || c.hrMax ? `♥ ${c.hr ?? '–'}${c.hrMax ? ` avg · ${c.hrMax} max` : ''}` : '', kcalText(c),
-      c.vest ? `${c.vest} lb load` : '', c.rpe ? `Effort ${c.rpe}/10` : ''].filter(Boolean);
+      c.vest ? `${c.vest} lb load` : '', c.incline ? `${c.incline}% incline` : '', c.watts ? `${c.watts} W` : '', c.rpe ? `Effort ${c.rpe}/10` : ''].filter(Boolean);
     return `<details class="line"><summary><span>${cardioIcon(c.type)} ${esc(c.type)}</span><span>${esc([niceDate(c.date), c.seconds ? dur(c.seconds) : '', cardioKcal(c) ? `~${cardioKcal(c)} kcal` : ''].filter(Boolean).join(' · '))}</span></summary>
         ${c.style ? `<span class="ctag" style="margin:0 6px 0 0">${esc(c.style)}</span>` : ''}${c.difficulty ? `<span class="ctag ${c.difficulty >= 3 ? 'hot' : ''}" style="margin:0">${esc(DIFFS[c.difficulty - 1] ?? '')}</span>` : ''}
         <div class="c-stats">${stats.map(x => `<span>${esc(x)}</span>`).join(' · ')}</div>
@@ -1109,7 +1180,7 @@ function openCardio(c = null) {
   setRadio('cAct', !c ? '' : known ? c.type : 'Other'); $('cOther').value = known ? '' : c.type; syncOther();
   setRadio('cStyle', c?.style); setRadio('cDiff', c?.difficulty);
   $('cDate').value = c?.date ?? today(); $('cDur').value = c?.seconds ? dur(c.seconds) : '';
-  for (const [id, k] of [['cDist', 'distance'], ['cHr', 'hr'], ['cHrMax', 'hrMax'], ['cCal', 'calories'], ['cVest', 'vest'], ['cNotes', 'notes']]) $(id).value = c?.[k] ?? '';
+  for (const [id, k] of [['cDist', 'distance'], ['cHr', 'hr'], ['cHrMax', 'hrMax'], ['cCal', 'calories'], ['cVest', 'vest'], ['cIncline', 'incline'], ['cWatts', 'watts'], ['cNotes', 'notes']]) $(id).value = c?.[k] ?? '';
   $('cardioDlg').showModal();
 }
 $('cardioForm').onsubmit = ev => {
@@ -1121,7 +1192,7 @@ $('cardioForm').onsubmit = ev => {
   if (durText && !(seconds > 0)) return alert('Duration should look like 30 (minutes) or 28:30.');
   const num = id => $(id).value === '' || Number.isNaN(Number($(id).value)) ? null : Number($(id).value);
   const fields = { date: $('cDate').value || today(), type, style: radio('cStyle') || null, difficulty: Number(radio('cDiff')) || null,
-    seconds, distance: num('cDist'), hr: num('cHr'), hrMax: num('cHrMax'), calories: num('cCal'), vest: num('cVest'),
+    seconds, distance: num('cDist'), hr: num('cHr'), hrMax: num('cHrMax'), calories: num('cCal'), vest: num('cVest'), incline: num('cIncline'), watts: num('cWatts'),
     notes: $('cNotes').value.trim(), updated: Date.now() };
   if (editingCardio) Object.assign(editingCardio, fields); else data.cardio.push({ id: uid(), ...fields });
   $('cardioDlg').close(); save();
@@ -1283,9 +1354,11 @@ function renderToday() {
   $('todayExtra').querySelectorAll('[data-x]').forEach(b => b.onclick = () => extras[+b.dataset.x].open());
   $('todayLog').textContent = p.items.some(it => it.kind === 'lift') ? 'Log weights & reps' : 'Log a workout';
   const kcal = estimateKcal({ exercises: p.items.filter(it => it.kind === 'lift'),
-    cardio: p.items.filter(it => it.kind === 'cardio').map(it => ({ ...it, seconds: it.minutes * 60 })) }, weightOn(viewDate));
+    cardio: p.items.filter(it => it.kind === 'cardio').map(it => ({ ...it, seconds: it.minutes * 60 })) }, weightOn(viewDate), bodyInfo(), viewDate);
   $('todayKcal').hidden = !kcal;
-  $('todayKcal').textContent = `🔥 Predicted burn: about ${kcal} kcal for the full workout. Kept low on purpose${metricById('bodyweight') && data.entries.some(e => e.metricId === 'bodyweight') ? '' : '; log your body weight for a closer number'}.`;
+  const b = bodyInfo(), missing = [!data.entries.some(e => e.metricId === 'bodyweight') && 'body weight', !(b.cm && b.born && b.sex) && 'height, age and sex'].filter(Boolean);
+  $('todayKcal').innerHTML = `🔥 About ${kcal} kcal for the full workout.${missing.length ? ` <button type="button" class="linkish" id="addBody">Add your ${missing.join(', ')}</button> for a closer number.` : ''}`;
+  if (missing.length) $('addBody').onclick = () => missing[0] === 'body weight' ? openBaseline() : $('planBtn').click();
 }
 $('todayLog').onclick = () => {
   const p = planDay(viewDate), existing = data.workouts.find(w => w.date === viewDate);
@@ -1299,16 +1372,17 @@ $('todayCardio').onclick = () => { openCardio(); $('cDate').value = viewDate; };
 
 // ---------- food ----------
 const FOOD_KEY = 'fireFitFoodKey', MACROS = [['kcal', 'fKcal'], ['protein', 'fProtein'], ['carbs', 'fCarbs'], ['fat', 'fFat']];
+const amountText = (qty, label) => /^(g|oz)$/.test(label) ? `${qty} ${label}` : label.startsWith('1 ') && Number(qty) === 1 ? label : `${qty} × ${label}`;
 const commas = n => Math.round(n).toLocaleString();
 function renderFood() {
-  const list = data.food.filter(f => f.date === viewDate), t = foodTotals(list, viewDate), lb = weightOn(viewDate), rest = restKcal(lb);
+  const list = data.food.filter(f => f.date === viewDate), t = foodTotals(list, viewDate), lb = weightOn(viewDate), rest = restKcal(lb, bodyInfo(), viewDate);
   const workout = periodStats(data.workouts, data.cardio, viewDate, viewDate, workoutKcal, cardioKcal).kcal, diff = t.kcal - rest - workout;
   $('foodTitle').textContent = `Food · ${viewDate === today() ? 'today' : longDate(viewDate)}`;
   $('foodTiles').innerHTML = [['Eaten', commas(t.kcal), 'kcal'], ['Protein', commas(t.protein), 'g'], ['Carbs', commas(t.carbs), 'g'], ['Fat', commas(t.fat), 'g']]
     .map(([k, v, u]) => `<div class="tile"><div class="eyebrow">${k}</div><div class="big">${v}<small>${u}</small></div></div>`).join('');
   $('foodCompare').innerHTML = !list.length ? 'Add what you eat to see how it compares with what you burn.'
     : `<b style="color:var(--text)">${Math.abs(diff) < 50 ? 'About even with' : `${commas(Math.abs(diff))} kcal ${diff < 0 ? 'under' : 'over'}`} the day's burn.</b>
-      Burned: about ${commas(rest + workout)} kcal (${commas(rest)} at rest over the full day + ${commas(workout)} from workouts). Rough, low estimate based on ${esc(lb)} lb; walking around and work aren't counted.`;
+      Burned: about ${commas(rest + workout)} kcal (${commas(rest)} at rest over the full day + ${commas(workout)} from workouts). Estimate based on ${esc(lb)} lb; walking around and work aren't counted.`;
   $('foodList').innerHTML = list.map(f => `<div class="frow"><span>${esc(f.name)}<small>${[f.amount, `${commas(f.kcal)} kcal`, `P ${commas(f.protein)}`, `C ${commas(f.carbs)}`, `F ${commas(f.fat)}`].filter(Boolean).map(esc).join(' · ')}</small></span>
     <button class="x" data-food="${esc(f.id)}" aria-label="Delete ${esc(f.name)}">✕</button></div>`).join('');
   $('foodList').querySelectorAll('[data-food]').forEach(b => b.onclick = () => removeItem('food', b.dataset.food, 'food'));
@@ -1320,28 +1394,31 @@ async function getJson(url, opts = {}) {
   if (!r.ok) throw new Error(r.status);
   return r.json();
 }
-// USDA first; Open Food Facts (packaged foods, entered by the public) when USDA is down, over its limit or has nothing.
-async function lookUpFood(query) {
-  try {
-    const d = await getJson(`https://api.nal.usda.gov/fdc/v1/foods/search?api_key=${encodeURIComponent(foodKey())}`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ query, dataType: ['Survey (FNDDS)', 'Branded'], pageSize: 25 }) });
-    if (d.foods?.length) return { foods: d.foods.map(fromUSDA), note: 'From USDA. Pick the closest match.' };
-  } catch {}
-  const d = await getJson(`https://search.openfoodfacts.org/search?q=${encodeURIComponent(query)}&page_size=25&fields=product_name,brands,nutriments,serving_quantity`);
-  return { foods: (d.hits ?? []).map(fromOFF).filter(Boolean), note: 'USDA had no answer, so these are from Open Food Facts. Anyone can edit it, so check the numbers against the label.' };
+// The site's own list (USDA foods and chain menus) is searched first; it has no lookup limit.
+let foodIndex = null;
+const loadFoods = () => foodIndex ??= fetch('foods.tsv?v=1').then(r => { if (!r.ok) throw new Error(r.status); return r.text(); }).then(t => buildIndex(parseFoods(t)))
+  .catch(e => { foodIndex = null; throw e; }); // try again next time
+// Packaged brands: USDA and Open Food Facts together, ranked the same way.
+async function lookUpOnline(query) {
+  const got = await Promise.allSettled([
+    getJson(`https://api.nal.usda.gov/fdc/v1/foods/search?api_key=${encodeURIComponent(foodKey())}`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query, dataType: ['Branded'], pageSize: 25 }) }).then(d => (d.foods ?? []).map(fromUSDA)),
+    getJson(`https://search.openfoodfacts.org/search?q=${encodeURIComponent(query)}&page_size=25&fields=product_name,brands,nutriments,serving_quantity`).then(d => (d.hits ?? []).map(fromOFF).filter(Boolean)),
+  ]);
+  if (got.every(g => g.status === 'rejected')) throw new Error('offline');
+  return searchFoods(await buildIndex(got.flatMap(g => g.value ?? [])), query);
 }
 
 let foodPick = null, foodSearchNo = 0;
 function showFoodForm(pick, name, asked = {}) {
   foodPick = pick;
-  $('foodResults').innerHTML = ''; $('foodForm').hidden = false; $('fPortionRow').hidden = !pick;
+  $('foodForm').hidden = false; $('fPortionRow').hidden = !pick;
   $('fName').value = name;
   for (const [, id] of MACROS) $(id).value = '';
-  if (!pick) { $('foodMsg').textContent = 'Use the numbers on the label.'; return $('fKcal').focus(); }
+  if (!pick) { $('foodResults').innerHTML = ''; $('foodMsg').textContent = 'Use the numbers on the label.'; return $('fKcal').focus(); }
   const { i, qty } = pickPortion(pick.portions, asked);
-  $('fPortion').innerHTML = pick.portions.map((p, n) => `<option value="${n}">${esc(p.label)}${p.grams === 1 ? '' : ` (${Math.round(p.grams)} g)`}</option>`).join('');
+  $('fPortion').innerHTML = pick.portions.map((p, n) => `<option value="${n}">${esc(p.label)}${p.grams === 1 || !pick.weighed ? '' : ` (${Math.round(p.grams)} g)`}</option>`).join('');
   $('fPortion').value = i; $('fQty').value = qty;
-  $('foodMsg').textContent = 'Check the amount. You can change any number.';
   fillMacros();
 }
 function fillMacros() {
@@ -1361,7 +1438,9 @@ $('addFood').onclick = () => {
   const recent = [...new Map(data.food.map(f => [`${f.name}|${f.amount}`, f])).values()].slice(-8).reverse(); // one tap, no lookup
   $('foodMsg').textContent = recent.length ? 'Or add something you had before:' : '';
   showFoods(recent.map(f => ({ ...f, sub: [f.amount, `${commas(f.kcal)} kcal`].filter(Boolean).join(' · ') })), f => addFood(f));
+  $('foodOnline').hidden = true;
   $('foodDlg').showModal(); $('foodText').focus();
+  loadFoods().catch(() => {}); // get it ready while they type
 };
 function addFood({ name, amount, kcal, protein, carbs, fat }) {
   data.food.push({ id: uid(), date: viewDate, name, amount, kcal, protein, carbs, fat, updated: Date.now() });
@@ -1369,24 +1448,45 @@ function addFood({ name, amount, kcal, protein, carbs, fat }) {
 }
 $('foodManual').onclick = () => { foodSearchNo++; showFoodForm(null, $('foodText').value.trim()); };
 $('foodKey').onchange = () => { const k = $('foodKey').value.trim(); k ? localStorage.setItem(FOOD_KEY, k) : localStorage.removeItem(FOOD_KEY); };
-$('foodSearch').onsubmit = async ev => {
-  ev.preventDefault();
-  const asked = parseFood($('foodText').value), no = ++foodSearchNo;
-  if (!asked.query) return;
-  showFoods([]); $('foodMsg').textContent = 'Looking it up…';
-  try {
-    const { foods, note } = await lookUpFood(asked.query);
-    if (no !== foodSearchNo) return;
-    $('foodMsg').textContent = foods.length ? note : 'Nothing found. Try simpler words, or type it in yourself.';
-    showFoods(foods.map(f => ({ ...f, sub: [f.brand, `${Math.round(f.per100.kcal)} kcal per 100 g`].filter(Boolean).join(' · ') })), f => showFoodForm(f, f.brand ? `${f.name} (${f.brand})` : f.name, asked));
-  } catch {
-    if (no === foodSearchNo) $('foodMsg').textContent = "Couldn't look it up. Check your connection or try again later, or type it in yourself.";
-  }
-};
+const SOURCES = { M: 'chain menu, 2017–18', U: 'USDA', B: 'USDA packaged foods', O: 'Open Food Facts, check the label' };
+function showMatches(foods, asked, note) {
+  const label = f => f.brand ? `${f.name} (${f.brand})` : f.name;
+  const open = f => { // the rest stay listed underneath in case it's the wrong one
+    showFoods(foods.filter(x => x !== f).slice(0, 12).map(x => {
+      const { i, qty } = pickPortion(x.portions, asked), p = x.portions[i];
+      return { ...x, food: x, sub: `${commas(portionMacros(x.per100, qty * p.grams).kcal)} kcal for ${amountText(qty, p.label)} · ${SOURCES[x.source]}`, name: label(x) };
+    }), x => open(x.food));
+    showFoodForm(f, label(f), asked);
+    $('foodMsg').textContent = `${note} From: ${SOURCES[f.source]}. Check the amount; you can change any number.`;
+  };
+  if (foods[0].full) return open(foods[0]);
+  $('foodMsg').textContent = 'No exact match. These are the closest:';
+  showFoods(foods.slice(0, 15).map(x => ({ ...x, food: x, name: label(x), sub: SOURCES[x.source] })), x => { note = 'Your pick.'; open(x.food); });
+}
+async function searchFood(online) {
+  const text = $('foodText').value.trim(), parsed = parseFood(text), no = ++foodSearchNo;
+  if (!parsed.query) return;
+  showFoods([]); $('foodOnline').hidden = true; $('foodMsg').textContent = 'Looking it up…';
+  let foods = [], asked = parsed, failed = false;
+  if (!online) try { ({ foods, asked } = findFoods(await loadFoods(), text, parsed)); } catch { failed = true; }
+  if (no !== foodSearchNo) return;
+  if (online || !foods[0]?.full) try {
+    const more = await lookUpOnline(parsed.query);
+    foods = online ? more : [...foods, ...more].sort((a, b) => b.full - a.full || b.score - a.score);
+    if (more.length && foods[0].source !== 'U' && foods[0].source !== 'M') asked = parsed;
+    failed = false;
+  } catch { failed ||= online || !foods.length; }
+  if (no !== foodSearchNo) return;
+  $('foodOnline').hidden = online;
+  if (foods.length) showMatches(foods, asked, 'Best match.');
+  else $('foodMsg').textContent = failed ? "Couldn't look it up. Check your connection or try again later, or type it in yourself." : 'Nothing found. Try simpler words, or type it in yourself.';
+}
+$('foodSearch').onsubmit = ev => { ev.preventDefault(); searchFood(false); };
+$('foodOnline').onclick = () => searchFood(true);
 $('foodForm').onsubmit = ev => {
   ev.preventDefault();
   const m = Object.fromEntries(MACROS.map(([k, id]) => [k, Math.max(0, Number($(id).value) || 0)]));
-  addFood({ name: $('fName').value.trim(), amount: foodPick ? `${$('fQty').value || 0} × ${foodPick.portions[$('fPortion').value].label}` : '', ...m });
+  addFood({ name: $('fName').value.trim(), amount: foodPick ? amountText($('fQty').value || 0, foodPick.portions[$('fPortion').value].label) : '', ...m });
 };
 
 // ---------- safety ----------
@@ -1479,13 +1579,18 @@ $('planBtn').onclick = () => {
   $('pStart').value = st.planStart; $('pBed').value = st.bedtime; $('pSled').checked = !!st.sled;
   $('planForm').querySelectorAll('input[name=pDays]').forEach(r => r.checked = +r.value === st.days);
   $('planForm').querySelectorAll('[data-h]').forEach(c => c.checked = !!st.health?.[c.dataset.h]);
+  const b = bodyInfo(), inches = b.cm && Math.round(b.cm / 2.54);
+  $('pHeight').value = inches ? `${Math.floor(inches / 12)}'${inches % 12}"` : ''; $('pBorn').value = b.born ?? ''; $('pSex').value = b.sex ?? ''; $('pFat').value = b.fat ?? '';
   $('planDlg').showModal();
 };
 $('planForm').onsubmit = ev => {
   ev.preventDefault();
+  const cm = parseHeight($('pHeight').value);
+  if (Number.isNaN(cm)) return alert('Height should look like 5\'10" or 178 cm.');
+  const body = { cm, born: +$('pBorn').value || null, sex: $('pSex').value || null, fat: +$('pFat').value || null };
   const health = Object.fromEntries([...$('planForm').querySelectorAll('[data-h]')].map(c => [c.dataset.h, c.checked]));
   data.settings = { ...data.settings, planStart: weekStart($('pStart').value), bedtime: $('pBed').value, sled: $('pSled').checked,
-    days: +($('planForm').querySelector('input[name=pDays]:checked')?.value ?? 5), health, updated: Date.now() };
+    days: +($('planForm').querySelector('input[name=pDays]:checked')?.value ?? 5), health, body, updated: Date.now() };
   $('planDlg').close(); save();
 };
 

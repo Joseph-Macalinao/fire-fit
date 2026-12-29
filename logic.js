@@ -1,3 +1,5 @@
+import { findExercise } from './exercises.js?v=1';
+
 // "12:30" -> 750 seconds, "1:02:03" -> 3723, "185" -> 185. NaN if not a number.
 export function parseValue(text, isTime) {
   const s = String(text).trim();
@@ -83,7 +85,7 @@ export const GROUPS = [
 ];
 export const CARDIO_TYPES = ['Run', 'Stair climber', 'Stair climber (weighted vest)', 'Incline walk', 'Ruck', 'Rower', 'Bike', 'Assault bike', 'Swim', 'Elliptical', 'Jump rope', 'Sled work'];
 const norm = s => String(s).trim().toLowerCase();
-export const groupOf = name => GROUPS.find(g => g.exercises.some(e => norm(e) === norm(name)))?.id ?? null;
+export const groupOf = name => GROUPS.find(g => g.exercises.some(e => norm(e) === norm(name)))?.id ?? (findExercise(name)?.group || null);
 
 const shift = (dateStr, days) => { const d = new Date(dateStr + 'T12:00'); d.setDate(d.getDate() + days); return d.toLocaleDateString('en-CA'); };
 export const weekStart = dateStr => shift(dateStr, -((new Date(dateStr + 'T12:00').getDay() + 6) % 7)); // Monday
@@ -134,20 +136,6 @@ export function cardioWeeks(cardio, today, n = 8) {
   return weeks;
 }
 
-// ---------- calories (deliberately low) ----------
-// Low-end MET per activity, minus the 1 MET you'd burn resting anyway; load and extra effort are ignored.
-// First match wins, so the more specific names come first.
-const METS = [[/vest/i, 7], [/stair/i, 6], [/assault|air bike/i, 6], [/run|jog/i, 6], [/ruck|hike/i, 5.5], [/incline/i, 4.5], [/walk/i, 3],
-  [/row/i, 4.8], [/bike|cycl/i, 4.8], [/swim/i, 5], [/elliptical/i, 4.5], [/jump rope/i, 7.5], [/sled/i, 5]];
-const netKcal = (met, minutes, lb) => (met - 1) * (lb / 2.2046) * minutes / 60;
-const roundDown = kcal => Math.floor(kcal / 5) * 5;
-// shortcut: assumes 2 min per set including rest; use real session length if workouts ever log one
-const liftKcal = (exercises, lb) => exercises.reduce((sum, x) => sum + netKcal(x.group === 'cardio' ? 5 : 3.5, (x.sets || 1) * 2, lb), 0);
-const cardioKcal = (c, lb) => netKcal(METS.find(([re]) => re.test(c.type))?.[1] ?? 3.5, (c.seconds || 0) / 60, lb)
-  * (c.style === 'Easy' || c.difficulty === 1 ? 0.85 : 1);
-export const estimateKcal = ({ exercises = [], cardio = [] }, lb) =>
-  roundDown(liftKcal(exercises, lb) + cardio.reduce((sum, c) => sum + cardioKcal(c, lb), 0));
-
 // Totals for everything logged from one date through another, on the plan or not.
 export function periodStats(workouts, cardio, from, to, workoutKcal, cardioKcal) {
   const inRange = x => x.date >= from && x.date <= to, sum = (xs, f) => xs.reduce((n, x) => n + f(x), 0);
@@ -172,7 +160,10 @@ const WORKS = [
 ];
 const GROUP_WORKS = { legs: ['quads glutes', 'hamstrings'], hinge: ['hamstrings glutes', 'lowerback traps'], push: ['chest', 'triceps shoulders'], pull: ['lats', 'biceps traps'],
   core: ['abs', ''], carry: ['forearms traps', 'abs'] };
-const worked = (name, group) => WORKS.find(([re]) => re.test(name))?.slice(1) ?? GROUP_WORKS[group] ?? ['', ''];
+const worked = (name, group) => {
+  const e = findExercise(name); // the list says which muscles for most exercises; the plan's own ones use the patterns above
+  return e?.main ? [e.main, e.help] : WORKS.find(([re]) => re.test(name))?.slice(1) ?? GROUP_WORKS[group] ?? ['', ''];
+};
 // Hard sets per muscle over the last 7 days, and whether it should be trained:
 // fresh = little lately (under 4 sets, or none in 4 days), rest = 14+ sets this week or 6+ since yesterday, else ok.
 export function muscleStatus(workouts, cardio, today) {
@@ -421,7 +412,10 @@ export function caffeineCheck(day, bedtime = '23:00') {
 // ---------- food ----------
 // "2 eggs" -> 2 × eggs; "8 oz steak", "200g rice" and "1.5 cups of milk" also carry a unit.
 export function parseFood(text) {
-  const [, qty, unit, rest] = String(text).trim().match(/^(?:(\d*\.?\d+)\s*(?:(g|grams?|oz|ounces?|cups?|slices?|tbsp|tablespoons?|tsp|teaspoons?)\s+(?:of\s+)?)?)?(.*)$/i);
+  // number words, but sizes that belong to the food's name stay in it: "6 inch sub", "10 piece nuggets", "2% milk"
+  const t = String(text).trim().replace(/^(half|one|two|three|four|five|six|an?)\s+(?:(?:an?|of)\s+)*/i, (_, w) => `${{ half: 0.5, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 }[w.toLowerCase()] ?? 1} `);
+  if (/^\d+\s*(?:-|"|”|%|in\b|inch|pc|piece|pack|ct\b|count)/i.test(t)) return { qty: null, unit: null, query: t };
+  const [, qty, unit, rest] = t.match(/^(?:(\d*\.?\d+)\s*(?:(g|grams?|oz|ounces?|cups?|slices?|tbsp|tablespoons?|tsp|teaspoons?)\s+(?:of\s+)?)?)?(.*)$/i);
   const u = unit?.toLowerCase().replace(/s$/, '');
   return { qty: Number(qty) > 0 ? Number(qty) : null, unit: { gram: 'g', ounce: 'oz', tbsp: 'tablespoon', tsp: 'teaspoon' }[u] ?? u ?? null, query: rest.trim() };
 }
@@ -437,24 +431,22 @@ export function fromUSDA(x) {
   const portions = (x.foodMeasures ?? []).filter(m => m.gramWeight > 0)
     .map(m => ({ label: /not specified/i.test(m.disseminationText) ? 'typical serving' : m.disseminationText, grams: m.gramWeight }));
   if (size) portions.push({ label: `serving${x.householdServingFullText ? ` (${x.householdServingFullText.toLowerCase()})` : ''}`, grams: size });
-  return { name: x.description, brand: x.brandName || x.brandOwner || '', per100: food100(n[1008], n[1003], n[1005], n[1004]), portions: [...portions, ...WEIGHTS] };
+  return { source: 'B', weighed: true, name: x.description, brand: x.brandName || x.brandOwner || '', per100: food100(n[1008], n[1003], n[1005], n[1004]), portions: [...portions, ...WEIGHTS] };
 }
 export function fromOFF(x) {
   const n = x.nutriments ?? {}, size = num(x.serving_quantity);
   if (!x.product_name || num(n['energy-kcal_100g']) == null) return null;
-  return { name: x.product_name, brand: [x.brands ?? []].flat().join(', ').replace(/\bxx:/g, ''), per100: food100(n['energy-kcal_100g'], n.proteins_100g, n.carbohydrates_100g, n.fat_100g),
+  return { source: 'O', weighed: true, name: x.product_name, brand: [x.brands ?? []].flat().join(', ').replace(/\bxx:/g, ''), per100: food100(n['energy-kcal_100g'], n.proteins_100g, n.carbohydrates_100g, n.fat_100g),
     portions: [...(size > 1 ? [{ label: 'serving', grams: size }] : []), ...WEIGHTS] };
 }
 // Which portion the typed text most likely means: its unit, then "1 egg" for "2 eggs", then a typical serving.
 export function pickPortion(portions, { qty, unit, query }) {
-  const find = f => portions.findIndex(f), stem = norm(query).split(/\s+/).at(-1).replace(/s$/, '');
+  const find = f => portions.findIndex(f), size = query.match(/\b(small|medium|large)\b/i)?.[1].toLowerCase(), stem = norm(query).split(/\s+/).at(-1).replace(/s$/, '');
   const tries = [unit && (p => /^(g|oz)$/.test(unit) ? p.label === unit : p.label.toLowerCase().includes(unit)), qty && stem && (p => p.label.toLowerCase().includes(stem)),
-    p => /^(typical )?serving/.test(p.label), p => /^1 /.test(p.label)].filter(Boolean);
-  for (const t of tries) { const i = find(t); if (i >= 0) return { i, qty: qty ?? 1 }; }
-  return { i: find(p => p.label === 'g'), qty: 100 };
+    size && (p => p.label.toLowerCase().includes(size)), p => p.label === 'item' || /^(typical )?serving/.test(p.label), p => /^1 /.test(p.label)];
+  for (const [k, t] of tries.entries()) { const i = t ? find(t) : -1; if (i >= 0) return { i, qty: unit && k > 0 ? 1 : qty ?? 1 }; } // "8 oz" of something not sold by weight is one, not eight
+  return find(p => p.label === 'g') === 0 ? { i: 0, qty: 100 } : { i: 0, qty: qty ?? 1 };
 }
 export const portionMacros = (per100, grams) => Object.fromEntries(Object.entries(per100).map(([k, v]) => [k, Math.round(v * grams / 100)]));
 export const foodTotals = (food, from, to = from) => food.filter(f => f.date >= from && f.date <= to)
   .reduce((t, f) => { for (const k of Object.keys(t)) t[k] += f[k] || 0; return t; }, { kcal: 0, protein: 0, carbs: 0, fat: 0 });
-// shortcut: about 10 kcal per lb a day at rest, low on purpose; use height, age and sex if the app ever asks for them
-export const restKcal = lb => Math.round(lb) * 10;

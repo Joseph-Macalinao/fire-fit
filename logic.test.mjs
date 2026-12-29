@@ -255,14 +255,64 @@ console.log('plan / shin / caffeine tests passed');
   console.log('how-to tests passed');
 }
 
-// calories: low, net of resting burn, rounded down
+// calories: checked against published measurements, on top of resting burn
 {
-  const { estimateKcal, recommend } = await import('./logic.js');
-  const bike = { type: 'Bike', seconds: 1800 };
-  assert.equal(estimateKcal({ cardio: [bike] }, 200), 170);
-  assert.ok(estimateKcal({ cardio: [{ ...bike, style: 'Easy' }] }, 200) < 170);
-  assert.equal(estimateKcal({ exercises: [{ group: 'legs', sets: 12 }] }, 200), 90);
-  assert.equal(estimateKcal({ cardio: [{ type: 'Run', seconds: null }] }, 200), 0); // no duration, no guess
+  const { recommend, GROUPS } = await import('./logic.js');
+  const { estimateKcal, exerciseKcal, restKcal, parseReps, parseHeight, moveOf } = await import('./calories.js');
+  const near = (v, want, share, what) => assert.ok(Math.abs(v - want) <= want * share, `${what}: ${v}, expected about ${want}`);
+  const lifts = (list, lb, p) => estimateKcal({ exercises: list.map(([name, sets, reps, weight]) => ({ name, sets, reps, weight })) }, lb, p, '2026-01-01');
+  // Reis 2017, one set of 8 lifts to failure at 80% 1RM by 78.7 kg men: 84 kcal measured in all, leg press 18.7, squat 16.9
+  const men = { cm: 178, sex: 'm', born: 1998 }, reis = [['Bench press', 1, '8.6', 166], ['Incline bench press', 1, '11', 150], ['Back squat', 1, '11.6', 208], ['Leg press', 1, '14', 535], ['Leg extension', 1, '8', 263], ['Lat pulldown', 1, '11', 164], ['Barbell curl', 1, '12.7', 68], ['Overhead tricep extension', 1, '11.6', 82]];
+  near(lifts(reis, 173.4, men) - 8 * 1.6, 84, 0.1, 'Reis total');
+  near(lifts([reis[3]], 173.4, men) - 1.6, 18.7, 0.15, 'leg press set'); near(lifts([reis[2]], 173.4, men) - 1.6, 16.9, 0.15, 'squat set');
+  // Lytle 2019 whole-session equation (standard error 28.5 kcal) for its average person and protocol: 7 machine lifts, about 3.5 sets of 10
+  const lytle = [['Leg press', 3, '10', 290], ['Machine chest press', 3, '10', 90], ['Hamstring curl', 3, '10', 75], ['Lat pulldown', 3, '10', 90], ['Leg extension', 3, '10', 110], ['Tricep pushdown', 3, '10', 45], ['Bicep curls', 3, '10', 20]];
+  const kg = 85.6, tv = 3 * 10 * (290 + 90 + 75 + 90 + 110 + 45 + 40) / 2.2046 / 1000;
+  const eq = 0.874 * 174.1 - 0.596 * 35 - 1.016 * kg * .22 + 1.638 * kg * .78 + 2.461 * tv - 110.742;
+  assert.ok(Math.abs(lifts(lytle, 188.7, { cm: 174.1, born: 1991, fat: 22 }) - eq) < 28.5, `Lytle: ${lifts(lytle, 188.7, { cm: 174.1, born: 1991, fat: 22 })} vs ${eq}`);
+  // more weight, more reps, more body, more sets: more calories
+  const k = (name, reps, weight, lb = 190, sets = 3) => exerciseKcal({ name, sets, reps, weight }, lb);
+  assert.ok(k('Back squat', '8', 225) > k('Back squat', '8', 135) && k('Back squat', '12', 135) > k('Back squat', '8', 135) && k('Push-ups', '15', null, 220) > k('Push-ups', '15', null, 160));
+  assert.ok(k('Assisted pull-up', '8', 80) < k('Pull-ups', '8') && k('Pull-ups', '8') < k('Weighted pull-ups', '8', 45));
+  assert.equal(exerciseKcal({ name: 'Bench press', setList: [{ reps: '8', weight: 135 }, { reps: '8', weight: 135 }] }, 190), k('Bench press', '8', 135, 190, 2));
+  assert.ok(moveOf('DB bench press').pair && !moveOf('Goblet squat').pair && moveOf('Bulgarian split squat').side && !moveOf('Machine crunch').pair);
+  for (const name of ['Plank', 'Farmer carry', 'Sled push', 'Burpees', 'Dead hang', 'Something new']) assert.ok(k(name, name === 'Plank' ? '60 sec' : '') > 0, name);
+  assert.deepEqual([parseReps('8-10'), parseReps('10/leg'), parseReps('1 min'), parseReps('1:30'), parseReps('45s'), parseReps('4 trips'), parseReps('max hold')], [{ reps: 9 }, { reps: 10 }, { secs: 60 }, { secs: 90 }, { secs: 45 }, { trips: 4 }, {}]);
+  near(parseReps('100 ft').metres, 30.5, 0.01, '100 ft');
+  // cardio: standard values for an 80 kg person, resting burn left out
+  const c = (o, p = {}) => estimateKcal({ cardio: [{ seconds: 1800, ...o }] }, 176.4, p, '2026-01-01');
+  near(c({ type: 'Run', distance: 3 }), 386, 0.02, '6 mph run'); // about 1 kcal per kg per km
+  near(c({ type: 'Walk', distance: 1.5 }), 95, 0.15, '3 mph walk'); // LCDA; Compendium 3.8 METs gives 112
+  near(c({ type: 'Incline walk', distance: 1.5, incline: 10 }), 256, 0.1, '3 mph at 10%'); // ACSM: 7.4 METs
+  near(c({ type: 'Bike', watts: 150 }), 285, 0.03, '150 W bike'); // ACSM
+  near(c({ type: 'Rower', distance: 7500 / 1609.34 }), 465, 0.1, '2:00/500 m row'); // Concept2: 202 W, about 1000 kcal/h gross
+  assert.ok(c({ type: 'Ruck', distance: 1.5, vest: 45 }) > c({ type: 'Ruck', distance: 1.5 }) * 1.2 && c({ type: 'Stair climber', vest: 50 }) > c({ type: 'Stair climber' }));
+  assert.ok(c({ type: 'Bike', style: 'Easy' }) < c({ type: 'Bike' }) && c({ type: 'Bike' }) < c({ type: 'Bike', difficulty: 5 }));
+  near(c({ type: 'Elliptical', hr: 150 }, { cm: 178, sex: 'm', born: 1996 }), 385, 0.05, 'heart rate'); // Keytel gross 13.9 a minute, less rest
+  near(c({ type: 'Run', distance: 300 }), c({ type: 'Run' }), 0.001, 'impossible distance ignored');
+  assert.equal(c({ type: 'Run', seconds: null }), 0); // no duration, no guess
+  assert.equal(restKcal(200), 2000); near(restKcal(200, { cm: 178, sex: 'm', born: 1996 }, '2026-01-01'), 1875, 0.01, 'Mifflin');
+  assert.deepEqual([`5'10"`, '5 10', '70', '178 cm', '1.78 m', ''].map(parseHeight), [177.8, 177.8, 177.8, 178, 178, null]); assert.ok(Number.isNaN(parseHeight('tall')));
+
+  // exercise list and matching
+  const { EXERCISES, closestExercise, suggestExercises, findExercise } = await import('./exercises.js');
+  const { groupOf, MUSCLES } = await import('./logic.js');
+  assert.ok(EXERCISES.length > 1000 && new Set(EXERCISES.map(e => e.name.toLowerCase())).size === EXERCISES.length);
+  for (const n of GROUPS.flatMap(g => g.exercises)) assert.equal(findExercise(n)?.name, n); // the plan's own names win
+  for (const e of EXERCISES) {
+    assert.ok(e.group === '' || GROUPS.some(g => g.id === e.group), e.name);
+    for (const m of `${e.main} ${e.help}`.split(' ').filter(Boolean)) assert.ok(MUSCLES[m], `${e.name}: ${m}`);
+    const kcal = exerciseKcal({ name: e.name, group: e.group, sets: 1, reps: '10', weight: 50 }, 190); assert.ok(kcal > 0 && kcal < 130, `${e.name}: ${kcal}`);
+  }
+  assert.equal(EXERCISES[86].name, GROUPS.at(-1).exercises.at(-1)); // COMMON in exercises.js
+  const fixes = { 'bech press': 'Bench press', benchpress: 'Bench press', pushups: 'Push-ups', 'dead lift': 'Deadlift', 'romanain deadlift': 'Romanian deadlift', RDL: 'Romanian deadlift', 'leg pres': 'Leg press', 'goblet sqaut': 'Goblet squat',
+    burpies: 'Burpees', 'benh pres': 'Bench press', 'barbell bench press': 'Bench press', 'lat pull down': 'Lat pulldown', squats: 'Back squat', 'hack squat': 'Hack squat', 'farmers walk': 'Farmer carry' };
+  for (const [typed, want] of Object.entries(fixes)) assert.equal(closestExercise(typed)?.name, want, typed);
+  for (const typed of ['front leg raise', 'leg raise', 'my own thing', 'x', '']) assert.equal(closestExercise(typed), null, typed); // real or unknown exercises stay as typed
+  assert.equal(groupOf('Zottman curl'), 'pull'); assert.equal(suggestExercises('ben')[0], 'Bench press'); assert.equal(suggestExercises('romainian')[0], 'Romanian deadlift');
+  assert.deepEqual(suggestExercises('', ['Leg press', 'Dips']), ['Leg press', 'Dips']); assert.equal(suggestExercises('press', ['Leg press'])[0], 'Leg press');
+  console.log('exercise list tests passed');
+
   // checked off on a later day of this week counts; next week doesn't
   const done = date => recommend([{ date, exercises: [{ group: 'legs', sets: 3 }] }], '2026-12-23').find(g => g.id === 'legs').done;
   assert.equal(done('2026-12-27'), 1); assert.equal(done('2026-12-28'), 0);
@@ -356,7 +406,7 @@ console.log('plan / shin / caffeine tests passed');
 
 // food log
 {
-  const { parseFood, fromUSDA, fromOFF, pickPortion, portionMacros, foodTotals, restKcal, merge } = await import('./logic.js');
+  const { parseFood, fromUSDA, fromOFF, pickPortion, portionMacros, foodTotals, merge } = await import('./logic.js');
   assert.deepEqual(parseFood('2 eggs'), { qty: 2, unit: null, query: 'eggs' });
   assert.deepEqual(parseFood('8 oz steak'), { qty: 8, unit: 'oz', query: 'steak' });
   assert.deepEqual(parseFood('200g rice'), { qty: 200, unit: 'g', query: 'rice' });
@@ -374,9 +424,38 @@ console.log('plan / shin / caffeine tests passed');
   assert.equal(off.brand, 'chobani'); assert.deepEqual(pickPortion(off.portions, parseFood('yogurt')), { i: 0, qty: 100 });
   const f = (id, date, kcal) => ({ id, date, kcal, protein: 10 });
   assert.deepEqual(foodTotals([f('a', '2026-12-27', 100), f('b', '2026-12-28', 50)], '2026-12-27', '2026-12-28'), { kcal: 150, protein: 20, carbs: 0, fat: 0 });
-  assert.equal(foodTotals([f('a', '2026-12-27', 100)], '2026-12-28').kcal, 0); assert.equal(restKcal(199.6), 2000);
+  assert.equal(foodTotals([f('a', '2026-12-27', 100)], '2026-12-28').kcal, 0);
   const side = food => ({ metrics: [], entries: [], deleted: [], food });
   assert.deepEqual(merge(side([f('a', '2026-12-27', 1)]), side([f('b', '2026-12-27', 2)])).food.map(x => x.id).sort(), ['a', 'b']); // both devices' food survives a sync
   assert.deepEqual(merge(side([f('a', '2026-12-27', 1)]), { metrics: [], entries: [], deleted: [] }).food.length, 1);
   console.log('food tests passed');
+}
+
+// food search against the real list
+{
+  const { readFileSync } = await import('node:fs');
+  const { parseFood, pickPortion, portionMacros } = await import('./logic.js');
+  const { parseFoods, buildIndex, findFoods } = await import('./foodsearch.js');
+  const foods = parseFoods(readFileSync(new URL('./foods.tsv', import.meta.url), 'utf8')), ix = await buildIndex(foods);
+  assert.ok(foods.length > 50000);
+  for (const f of foods) assert.ok(f.portions.length && f.portions.every(p => p.label && p.grams > 0) && Object.values(f.per100).every(Number.isFinite), f.name);
+  const top = text => { const { foods: [f], asked } = findFoods(ix, text, parseFood(text)), { i, qty } = pickPortion(f.portions, asked); return { f, ...portionMacros(f.per100, qty * f.portions[i].grams) }; };
+  const is = (text, brand, name, lo, hi) => { const t = top(text); assert.ok(t.f.full && t.f.brand === brand && name.test(t.f.name) && t.kcal >= lo && t.kcal <= hi, `${text} -> ${t.f.brand} ${t.f.name} ${t.kcal}`); };
+  const sub = top('meatball sub from subway');
+  assert.deepEqual([sub.kcal, sub.protein, sub.carbs, sub.fat], [480, 21, 60, 18]);
+  is('footlong meatball sub from subway', 'Subway', /Meatball Marinara, Footlong/, 970, 970);
+  is('6 inch turkey breast sub subway', 'Subway', /^Turkey Breast, 6 in/, 280, 280);
+  is('large fries from mcdonalds', "McDonald's", /Fries, Large/, 510, 510);
+  is('mcdonalds 10 piece nuggets', "McDonald's", /10 Chicken McNuggets/, 440, 440);
+  is('10 nuggets from mcdonalds', "McDonald's", /10 Chicken McNuggets/, 440, 440);
+  is('2 crunchy tacos from taco bell', 'Taco Bell', /^Crunchy Taco$/, 340, 340);
+  is("wendy's baconator", "Wendy's", /^Baconator$/, 940, 940);
+  is('five guys cheeseburger', 'Five Guys', /^Cheeseburger$/, 840, 840);
+  is('3 five guys cheeseburgers', 'Five Guys', /^Cheeseburger$/, 2520, 2520); is('subway tuna sub', 'Subway', /tuna/i, 300, 900);
+  is('two eggs', '', /^Egg, whole/, 140, 210); is('a banana', '', /^Banana, raw/, 90, 130); is('spagetti and meatballs', '', /spaghetti/i, 200, 1000);
+  is('coke', '', /^Soft drink, cola$/, 100, 250); is('8 oz ribeye steak', '', /ribeye/, 450, 750); is('whole milk', '', /^Milk, whole$/, 120, 170); is('mashed potatoes', '', /mashed/i, 100, 350);
+  assert.match(top('ceasar salad with chicken').f.name, /caesar/i); assert.match(top('whopper with cheese').f.name, /with cheese/i);
+  assert.deepEqual(parseFood('2% milk').qty, null); assert.deepEqual(parseFood('half a bagel'), { qty: 0.5, unit: null, query: 'bagel' });
+  assert.deepEqual(findFoods(ix, 'zzqx', parseFood('zzqx')).foods, []);
+  console.log('food search tests passed');
 }
