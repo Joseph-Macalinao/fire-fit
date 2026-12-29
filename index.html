@@ -134,6 +134,9 @@
   .chip input:focus-visible + span { outline:2px solid #ff8a3d; outline-offset:2px; }
   .act-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; }
   .act-grid .chip span { flex-direction:column; gap:2px; border-radius:12px; padding:9px 2px; font-size:.72rem; text-align:center; line-height:1.15; }
+  .more { max-height:236px; overflow:auto; margin-top:8px; grid-template-columns:repeat(3,minmax(0,1fr)); } .more button { overflow-wrap:anywhere; }
+  .more button { display:flex; flex-direction:column; align-items:center; gap:2px; border:1px solid var(--line); border-radius:12px; background:var(--card2); color:var(--text); padding:9px 4px; font:inherit; font-size:.72rem; line-height:1.15; cursor:pointer; }
+  .more button i { font-style:normal; font-size:1.35rem; } .more button[aria-pressed=true] { background:var(--fire); color:#fff; border-color:transparent; }
   .act-grid .chip span i { font-style:normal; font-size:1.35rem; }
   .diff { display:grid; grid-template-columns:repeat(5,1fr); gap:5px; }
   .diff .chip span { border-radius:10px; padding:9px 2px; font-size:.74rem; flex-direction:column; gap:3px; }
@@ -539,7 +542,11 @@
   <h3 id="cardioTitle">Log cardio</h3>
   <form id="cardioForm" novalidate>
     <fieldset><legend>Activity</legend><div class="act-grid" id="cActs"></div></fieldset>
-    <label id="cOtherWrap" hidden>What was it? <input id="cOther" autocomplete="off" placeholder="e.g. Hill sprints"></label>
+    <div id="cOtherWrap" hidden>
+      <label>Find it, or type your own <input id="cOther" autocomplete="off" enterkeyhint="done" placeholder="Hill sprints, basketball…"></label>
+      <div class="act-grid more" id="cMore"></div>
+      <p class="hint" id="cNoMatch" hidden>Not on the list. It'll be saved the way you typed it.</p>
+    </div>
     <p class="opt-note">Only the activity is required. Fill in whatever else you have.</p>
     <div class="two">
       <label>Date <input id="cDate" type="date" required></label>
@@ -595,11 +602,11 @@
 </dialog>
 
 <script type="module">
-import { parseValue, formatValue, progress, trend, merge, GROUPS, groupOf, weekStart, recommend, suggestSession, parseDuration, pace, cardioWeeks, exerciseSeries, sinceStart, advise, outlook, summarizeSets, setsText, WEEK_PLAN, planFor, shinStatus, caffeineCheck, PROTEIN, periodStats, planSlot, varyDay, muscleStatus, MUSCLES, parseFood, fromUSDA, fromOFF, pickPortion, portionMacros, foodTotals } from './logic.js?v=7';
-import { estimateKcal, exerciseKcal, moveOf, restKcal, parseHeight, entryOf, toField, toSaved, fitReps } from './calories.js?v=3';
-import { closestExercise, suggestExercises } from './exercises.js?v=1';
+import { parseValue, formatValue, progress, trend, merge, GROUPS, groupOf, weekStart, recommend, suggestSession, parseDuration, pace, cardioWeeks, exerciseSeries, sinceStart, advise, outlook, summarizeSets, setsText, WEEK_PLAN, planFor, shinStatus, caffeineCheck, PROTEIN, periodStats, planSlot, varyDay, muscleStatus, MUSCLES, parseFood, fromUSDA, fromOFF, pickPortion, portionMacros, foodTotals } from './logic.js?v=8';
+import { estimateKcal, exerciseKcal, moveOf, restKcal, parseHeight, entryOf, toField, toSaved, fitReps } from './calories.js?v=4';
+import { EXERCISES, closestExercise, suggestExercises } from './exercises.js?v=1';
 import { parseFoods, buildIndex, searchFoods, findFoods } from './foodsearch.js?v=1';
-import { howTo, figureSVG, alternatives, vitruvianSVG } from './technique.js?v=4';
+import { howTo, figureSVG, alternatives, vitruvianSVG } from './technique.js?v=5';
 // Raise a file's v= number when it changes, or browsers may pair this page with an old cached copy and break.
 
 const KEY = 'fireFitTracker', TOKEN_KEY = 'fireFitToken', GIST_KEY = 'fireFitGist';
@@ -1120,8 +1127,12 @@ function renderHistory() {
 
 // ---------- cardio ----------
 const dur = sec => formatValue(sec, true);
-const cardioIcon = type => /run|jog/i.test(type) ? '🏃' : /stair/i.test(type) ? '🪜' : /row/i.test(type) ? '🚣' : /bike|cycl/i.test(type) ? '🚴'
-  : /swim/i.test(type) ? '🏊' : /walk|ruck|hike/i.test(type) ? '🥾' : '🔥';
+// First match wins, so the more specific ones come first.
+const CARDIO_ICONS = [[/vest|gear|high-rise/i, '🦺'], [/stair|step ?mill/i, '🪜'], [/burpee/i, '🤸'], [/crab/i, '🦀'], [/bear/i, '🐻'], [/maze/i, '🕳️'], [/sledgehammer/i, '🔨'], [/forcible/i, '🪓'], [/sled|prowler/i, '🛷'], [/battle/i, '🪢'], [/jump rope|double-under/i, '🪢'],
+  [/ski erg|skiing/i, '⛷️'], [/kickboard|aqua/i, '🌊'], [/swim/i, '🏊'], [/row/i, '🚣'], [/assault bike|air bike|fan bike/i, '💨'], [/bike|cycl|spin/i, '🚴'], [/elliptical/i, '⭕'], [/skat/i, '🛼'], [/speed bag|shadow|box(?!.*(step|jump))|heavy bag/i, '🥊'], [/devil/i, '😈'], [/man maker/i, '💪'], [/wall ball/i, '🏐'], [/slam/i, '💥'],
+  [/box/i, '📦'], [/jacob|agility|versa/i, '🧗'], [/tabata|interval|hiit/i, '⏱️'], [/hill/i, '⛰️'], [/trail/i, '🌲'], [/treadmill walk|incline walk|hik/i, '🥾'], [/ruck/i, '🎒'], [/walk/i, '🚶'], [/sprint|shuttle/i, '⚡'], [/run|jog/i, '🏃'], [/jack|kicks|knees|shuffle|thrust|aerobic|step/i, '🤾'],
+  [/basketball/i, '🏀'], [/soccer/i, '⚽'], [/football|rugby/i, '🏈'], [/pickleball/i, '🏓'], [/tennis|racquet|squash/i, '🎾'], [/volleyball/i, '🏐'], [/baseball|softball/i, '⚾'], [/hockey/i, '🏒'], [/golf/i, '⛳'], [/climb|boulder/i, '🧗'], [/yoga|pilates|stretch/i, '🧘'], [/danc|zumba/i, '💃'], [/martial|karate|judo|jiu|bjj|mma|wrestl/i, '🥋']];
+const cardioIcon = type => ACTIVITIES.find(([v]) => v === type)?.[2] ?? CARDIO_ICONS.find(([re]) => re.test(type))?.[1] ?? '🔥';
 
 function renderCardio() {
   const weeks = cardioWeeks(data.cardio, today()), now = weeks.at(-1);
@@ -1174,7 +1185,7 @@ function drawBars(el, weeks) {
 
 const ACTIVITIES = [['Run', 'Run', '🏃'], ['Stair climber', 'Stairs', '🪜'], ['Stair climber (weighted vest)', 'Vest stairs', '🦺'], ['Ruck', 'Ruck', '🎒'],
   ['Incline walk', 'Incline walk', '🥾'], ['Rower', 'Row', '🚣'], ['Bike', 'Bike', '🚴'], ['Assault bike', 'Air bike', '💨'],
-  ['Swim', 'Swim', '🏊'], ['Elliptical', 'Elliptical', '⭕'], ['Jump rope', 'Jump rope', '🪢'], ['Walk', 'Walk', '🚶'], ['Other', 'Other', '➕']];
+  ['Swim', 'Swim', '🏊'], ['Elliptical', 'Elliptical', '⭕'], ['Jump rope', 'Jump rope', '🪢'], ['Walk', 'Walk', '🚶'], ['Other', 'More', '➕']];
 const STYLES = ['Easy', 'Steady', 'Tempo', 'Intervals', 'HIIT', 'Long'];
 const DIFFS = ['Easy', 'Moderate', 'Hard', 'Very hard', 'All-out'];
 const chip = (name, value, inner) => `<label class="chip"><input type="radio" name="${name}" value="${esc(value)}"><span>${inner}</span></label>`;
@@ -1192,12 +1203,32 @@ $('cardioForm').querySelectorAll('input[name=cStyle], input[name=cDiff]').forEac
 const CARDIO_FIELDS = { Run: ['distance', 'incline'], 'Stair climber': ['floors'], 'Stair climber (weighted vest)': ['floors', 'vest'], Ruck: ['distance', 'vest', 'incline'], 'Incline walk': ['distance', 'incline', 'vest'], Walk: ['distance', 'incline', 'vest'],
   Rower: ['distance', 'watts'], Bike: ['distance', 'watts'], 'Assault bike': ['distance', 'watts'], Swim: ['distance'], Elliptical: ['distance'], 'Jump rope': [], Other: ['distance', 'incline', 'watts', 'vest'] };
 // Rowers count metres and pools count yards; everything is saved in miles.
-const distUnit = type => /^row/i.test(type) ? { label: 'meters', short: 'm', per: 1609.34, pace: 500 } : /swim/i.test(type) ? { label: 'yards', short: 'yd', per: 1760, pace: 100 } : { label: 'mi', short: 'mi', per: 1 };
+const distUnit = type => /^row|ski erg/i.test(type) ? { label: 'meters', short: 'm', per: 1609.34, pace: 500 } : /swim/i.test(type) ? { label: 'yards', short: 'yd', per: 1760, pace: 100 } : { label: 'mi', short: 'mi', per: 1 };
 const distText = c => { const u = distUnit(c.type); return c.distance ? `${u.per === 1 ? Math.round(c.distance * 100) / 100 : commas(c.distance * u.per)} ${u.short}` : ''; };
 const paceText = c => { const u = distUnit(c.type); return !pace(c) ? '' : u.pace ? `${dur(pace(c) / u.per * u.pace)}/${u.pace} ${u.short}` : /bike/i.test(c.type) ? `${Math.round(36000 / pace(c)) / 10} mph` : `${dur(pace(c))}/mi`; };
+// The workout list's conditioning exercises, minus the two that already have a button above.
+const MORE_CARDIO = EXERCISES.filter(e => e.group === 'cardio' && !['Jump rope', 'Stair climber (vest)'].includes(e.name)).map(e => e.name);
+const moreFields = type => /ski erg|bike|bicycl|^row/i.test(type) ? ['distance', 'watts'] : /stair|step mill/i.test(type) ? ['floors', 'vest'] : /crab|crawl/i.test(type) ? ['vest'] : /walk|ruck|hik/i.test(type) ? ['distance', 'incline', 'vest']
+  : /run|jog|treadmill|sprint/i.test(type) && !/aqua/i.test(type) ? ['distance', 'incline'] : /swim|skat|elliptical|sled|prowler/i.test(type) ? ['distance'] : MORE_CARDIO.includes(type) ? [] : CARDIO_FIELDS.Other;
+$('cMore').innerHTML = MORE_CARDIO.map(n => `<button type="button" aria-pressed="false" data-n="${esc(n)}"><i aria-hidden="true">${cardioIcon(n)}</i>${esc(n)}</button>`).join('');
+const filterMore = () => {
+  const ws = $('cOther').value.toLowerCase().split(/\s+/).filter(Boolean), exact = MORE_CARDIO.includes($('cOther').value);
+  let shown = 0;
+  for (const b of $('cMore').children) { b.hidden = !exact && !ws.every(w => b.dataset.n.toLowerCase().includes(w)); shown += !b.hidden; }
+  $('cNoMatch').hidden = shown > 0;
+};
+$('cMore').onclick = ev => { const b = ev.target.closest('button'); if (b) { $('cOther').value = b.dataset.n; syncOther(); } };
+$('cOther').oninput = () => { filterMore(); syncOther(); };
+// What's picked: a button, or for "More" the name in the box (near misses of the list's names are corrected).
+const cardioType = () => {
+  if (radio('cAct') !== 'Other') return radio('cAct');
+  const typed = $('cOther').value.trim(), e = closestExercise(typed);
+  return e && MORE_CARDIO.includes(e.name) ? e.name : typed || 'Other';
+};
 const syncOther = () => {
-  const act = radio('cAct'), show = CARDIO_FIELDS[act] ?? CARDIO_FIELDS.Run;
-  $('cOtherWrap').hidden = act !== 'Other';
+  const more = radio('cAct') === 'Other', act = cardioType(), show = more ? moreFields(act) : CARDIO_FIELDS[act] ?? CARDIO_FIELDS.Run;
+  $('cOtherWrap').hidden = !more;
+  for (const b of $('cMore').children) b.setAttribute('aria-pressed', b.dataset.n === act);
   $('cardioForm').querySelectorAll('[data-f]').forEach(l => { l.hidden = !show.includes(l.dataset.f) && !l.querySelector('input').value; });
   $('cDistLabel').textContent = `Distance (${distUnit(act).label})`;
 };
@@ -1213,13 +1244,13 @@ function openCardio(c = null) {
   $('cDate').value = c?.date ?? today(); $('cDur').value = c?.seconds ? dur(c.seconds) : '';
   for (const [id, k] of [['cDist', 'distance'], ['cHr', 'hr'], ['cHrMax', 'hrMax'], ['cCal', 'calories'], ['cVest', 'vest'], ['cFloors', 'floors'], ['cIncline', 'incline'], ['cWatts', 'watts'], ['cNotes', 'notes']]) $(id).value = c?.[k] ?? '';
   if (c?.distance) $('cDist').value = Math.round(c.distance * distUnit(c.type).per * 100) / 100;
-  syncOther();
+  filterMore(); syncOther();
   $('cardioDlg').showModal();
+  $('cMore').querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest' });
 }
 $('cardioForm').onsubmit = ev => {
   ev.preventDefault();
-  let type = radio('cAct');
-  if (type === 'Other') type = $('cOther').value.trim() || 'Other';
+  const type = cardioType();
   if (!type) return alert('Pick an activity.');
   const durText = $('cDur').value.trim(), seconds = durText ? parseDuration(durText) : null;
   if (durText && !(seconds > 0)) return alert('Duration should look like 30 (minutes) or 28:30.');

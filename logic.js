@@ -1,5 +1,5 @@
 import { findExercise } from './exercises.js?v=1';
-import { fitReps } from './calories.js?v=3';
+import { fitReps } from './calories.js?v=4';
 
 // "12:30" -> 750 seconds, "1:02:03" -> 3723, "185" -> 185. NaN if not a number.
 export function parseValue(text, isTime) {

@@ -168,8 +168,8 @@ export const exerciseKcal = (x, lb, p = {}, date) => Math.round(LOW * exerciseRa
 
 // ---------- cardio ----------
 // METs at easy / hard / all-out effort (ratings 1, 3 and 5). First match wins.
-const METS = [[/stair|step ?mill/i, 6.8, 9.3, 12], [/assault|air bike|fan bike/i, 5, 8, 14], [/spin/i, 6.8, 9, 12], [/bike|cycl/i, 4, 6.8, 12], [/row(er|ing)?\b/i, 5, 7.3, 14], [/ski erg/i, 6.8, 10.5, 16], [/swim/i, 5.3, 6.8, 10.5], [/elliptical/i, 4, 5.5, 9],
-  [/jump rope|skipping/i, 8, 11, 12.5], [/sled/i, 6, 8.5, 12], [/circuit|crossfit|wod/i, 3.5, 6, 9], [/hiit|interval|tabata/i, 6, 8, 11], [/yoga/i, 2, 2.5, 4], [/pilates/i, 1.8, 2.8, 4], [/stretch|mobility/i, 2, 2.3, 2.8], [/\bspar|\bring\b/i, 6, 7.8, 12.3], [/box|heavy bag/i, 5.8, 7.8, 10.8], [/kickbox|martial|karate|jiu|bjj|judo|mma/i, 5.3, 7.3, 10.3], [/wrestl/i, 5, 6, 8],
+const METS = [[/burpee|devil press|man maker|double-under|versaclimber|jacob|tabata|^(?!.*bike).*\bsprints?\b/i, 5, 7, 11], [/step-over|step aerobic|jack|knees|kicks|squat thrust|battle|wall ball|slams|crawl|crab|shuffle|agility|forcible|sledgehammer/i, 4, 6, 9], [/prowler/i, 6, 8.5, 12], [/aqua/i, 4, 5.3, 8], [/stair|step ?mill/i, 6.8, 9.3, 12], [/assault|air bike|fan bike/i, 5, 8, 14], [/spin/i, 6.8, 9, 12], [/bike|cycl/i, 4, 6.8, 12], [/row(er|ing)?\b/i, 5, 7.3, 14], [/ski erg/i, 6.8, 10.5, 16], [/swim/i, 5.3, 6.8, 10.5], [/elliptical/i, 4, 5.5, 9],
+  [/jump rope|skipping/i, 8, 11, 12.5], [/sled/i, 6, 8.5, 12], [/circuit|crossfit|wod/i, 3.5, 6, 9], [/hiit|interval|tabata/i, 6, 8, 11], [/yoga/i, 2, 2.5, 4], [/pilates/i, 1.8, 2.8, 4], [/stretch|mobility/i, 2, 2.3, 2.8], [/\bspar|\bring\b/i, 6, 7.8, 12.3], [/\bbox|bag/i, 5.8, 7.8, 10.8], [/kickbox|martial|karate|jiu|bjj|judo|mma/i, 5.3, 7.3, 10.3], [/wrestl/i, 5, 6, 8],
   [/basketball/i, 5, 7.5, 9], [/soccer/i, 5, 7, 9.5], [/football|rugby/i, 4, 8, 8.5], [/racquet|squash/i, 6, 7, 10], [/pickleball/i, 3.5, 4.5, 6], [/tennis/i, 5, 6.8, 8], [/volleyball/i, 3, 4, 6], [/baseball|softball/i, 4, 5, 6], [/hockey|lacrosse/i, 6, 8, 10], [/golf/i, 3.5, 4.5, 5.5], [/climb|boulder/i, 5, 6.5, 8.8], [/skat/i, 5.5, 7.5, 12], [/danc|zumba/i, 4.8, 6.5, 8], [/hose|fire|drill/i, 6.8, 8, 9]];
 const DEFAULT_METS = [4, 5.5, 8];
 // effort 1 (easy) to 5 (all-out): what you rated it, else a guess from the session type
@@ -182,15 +182,15 @@ function cardioRaw(c, lb, p) {
   const vest = c.vest > 0 ? c.vest * KG : /vest/i.test(type) ? 9 : 0, metres = c.distance > 0 ? c.distance * 1609.34 : null, speed = metres && metres / c.seconds, effort = effortOf(c);
   const net = gross => Math.max(0, gross - body.restPerHour) * hours; // gross is kcal per hour
   const walking = (S, G) => walkCost(S, vest / kg, G) * kg * W_TO_KCAL_H * hours;
-  if (/walk|ruck|hik/i.test(type) && !/jog|run/i.test(type) && !(speed > 2.3)) {
+  if (/walk|ruck|hik/i.test(type) && !/jog|run|crab/i.test(type) && !(speed > 2.3)) {
     const grade = c.incline > 0 ? Math.min(c.incline, 40) / 100 : /incline/i.test(type) ? .08 : /hik/i.test(type) ? .04 : 0;
     return walking(speed > .3 ? speed : between(effort, [1.1, 1.34, 1.75]), grade);
   }
   // distance and time give a run's cost directly: 0.2 ml of oxygen per kg per metre, 0.9 more per metre climbed
-  if (/run|jog|walk|ruck|hik|treadmill/i.test(type) && speed > .5 && speed < 7)
+  if (/run|jog|walk|ruck|hik|treadmill|sprint/i.test(type) && !/aqua|crab|bike/i.test(type) && speed > .5 && speed < 7)
     return speed < 1.6 ? walking(speed, (c.incline || 0) / 100) : (0.2 + 0.9 * (c.incline || 0) / 100) * metres * (kg + vest) * 0.005;
   if (c.watts > 0 && /bike|cycl|spin/i.test(type)) return (10.8 * c.watts / kg + 3.5) * kg * 0.005 * 60 * hours;
-  if (/^row|rower|rowing/i.test(type)) {
+  if (/^row|rower|rowing|ski erg/i.test(type)) {
     const watts = c.watts > 0 ? c.watts : speed > 1 && speed < 6.5 ? 2.8 * speed ** 3 : 0;
     if (watts) return net(4 * W_TO_KCAL_H * watts + 1.714 * lb);
   }
@@ -200,7 +200,7 @@ function cardioRaw(c, lb, p) {
   if (c.floors > 0 && /stair|step/i.test(type)) // ACSM stepping: 16 steps of 8 inches a floor, climbing only
     return c.floors * 16 * (0.2 + 1.8 * 0.203) * (kg + vest) * 0.005;
   if (/swim/i.test(type) && metres) { const y = metres / .9144 / (c.seconds / 60); if (y > 10 && y < 120) return net(kg * Math.min(14.5, Math.max(5, 5.8 + (y - 40) * .15))); }
-  if (/run|jog/i.test(type)) return net((kg + vest) * between(c.style === 'Intervals' && !c.difficulty ? 1 : effort, [6, 8.5, 12.5]));
+  if (/run|jog/i.test(type) && !/aqua/i.test(type)) return net((kg + vest) * between(c.style === 'Intervals' && !c.difficulty ? 1 : effort, [6, 8.5, 12.5]));
   return net((kg + (/stair|step/i.test(type) ? vest : 0)) * between(effort, METS.find(([re]) => re.test(type))?.slice(1) ?? DEFAULT_METS));
 }
 

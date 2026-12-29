@@ -288,6 +288,9 @@ console.log('plan / shin / caffeine tests passed');
   for (const [n, v] of [['Farmer carry', '60 ft'], ['Plank', '60 sec'], ['Bench press', '8-10'], ['Farmer carry', '50 m']]) assert.equal(round(n, v), v, `${n} ${v}`); // editing an old workout changes nothing
   assert.deepEqual([round('Farmer carry', '3'), round('Plank', '45'), round('Rower intervals', '1 min'), toField('max hold', e('Dead hang'))], ['3 trips', '45 sec', '60 sec', '']);
   assert.deepEqual([fitReps('Dead bug', 'core', '60 sec'), fitReps('Side plank', 'core', '60 sec'), fitReps('Dead hang', 'carry', '60 ft'), fitReps('DB row', 'pull', '10')], ['10', '60 sec', '30 sec', '10']);
+  // every conditioning exercise can be logged as cardio, and gives a sane number: 20 minutes at 200 lb
+  const { EXERCISES: ALL } = await import('./exercises.js');
+  for (const x of ALL.filter(x => x.group === 'cardio')) { const v = estimateKcal({ cardio: [{ type: x.name, seconds: 1200 }] }, 200); assert.ok(v >= 50 && v <= 200, `${x.name}: ${v}`); }
   // cardio: standard values for an 80 kg person, resting burn left out
   // (compared before the deliberate cut)
   const c = (o, p = {}) => estimateKcal({ cardio: [{ seconds: 1800, ...o }] }, 176.4, p, '2026-01-01') / LOW;
