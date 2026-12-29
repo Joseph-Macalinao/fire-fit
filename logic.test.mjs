@@ -537,16 +537,16 @@ console.log('plan / shin / caffeine tests passed');
   const { energyBalance } = await import('./logic.js'), { restKcal } = await import('./calories.js');
   const p = { cm: 178, sex: 'm', born: 1996 }, D = '2026-12-30';
   assert.equal(restKcal(200, p, D), 1875); assert.equal(restKcal(200, { ...p, sex: 'f' }, D), 1709); // Mifflin-St Jeor worked by hand
-  const bal = (food, from, to) => energyBalance(food, from, to, { today: D, part: 0.5 }, () => 1600, (d, share) => 200 * share, () => 100);
-  assert.deepEqual(bal([], '2026-12-28', '2027-01-03'), { alive: 4000, daily: 820, burned: 5120, diff: null }); // Mon, Tue and half of today; nothing for the days ahead
-  assert.deepEqual(bal([{ date: '2026-12-29', kcal: 2500 }], '2026-12-28', '2027-01-03'), { alive: 4000, daily: 892, burned: 5192, diff: 400 }); // compares only the day with food
-  assert.deepEqual(bal([], '2027-01-01', '2027-01-01'), { alive: 0, daily: 0, burned: 0, diff: null });
+  const bal = (food, from, to) => energyBalance(food, from, to, D, () => 1600, () => 200, () => 100), none = { days: 0, eaten: 0, burned: 0 };
+  assert.deepEqual(bal([], '2026-12-28', '2027-01-03'), { maintenance: 5784, burned: 6084, fed: none }); // Mon, Tue and all of today; nothing for the days ahead
+  assert.deepEqual(bal([{ date: '2026-12-29', kcal: 1500 }, { date: '2026-12-29', kcal: 1000 }], '2026-12-28', '2027-01-03'), { maintenance: 5856, burned: 6156, fed: { days: 1, eaten: 2500, burned: 2100 } }); // compares only the day with food
+  assert.deepEqual(bal([{ date: D, kcal: 500 }], D, D).fed, { days: 1, eaten: 500, burned: 2028 }); // today counts as a whole day
+  assert.deepEqual(bal([], '2027-01-01', '2027-01-01'), { maintenance: 0, burned: 0, fed: none });
   const { movingKcal } = await import('./calories.js'), m = o => movingKcal(200, { ...p, ...o });
   assert.equal(m({}), m({ job: 'sit', steps: 5000 })); assert.ok(m({ steps: 0 }) < m({}) && m({}) < m({ job: 'stand' }) && m({ job: 'stand' }) < m({ job: 'physical' }) && m({ steps: 10000 }) > m({}));
-  // steps typed in for the day replace the usual number and aren't scaled by the time of day
-  const at = (share, walked) => movingKcal(200, p, share, walked);
-  assert.equal(at(1, 5000), at(1)); assert.ok(Math.abs(at(0.5) - at(1) / 2) <= 1 && at(0.5, 5000) > at(0.5) && at(1, 0) < at(1) && at(0, 0) === 0);
-  assert.equal(energyBalance([], D, D, { today: D, part: 0.5 }, () => 1000, (d, share) => 100 * share, () => 0).daily, 90);
+  // steps typed in for the day replace the usual number
+  const at = walked => movingKcal(200, p, walked);
+  assert.equal(at(5000), at()); assert.ok(at(0) < at() && at(9000) > at());
   // whole day against resting: at or under the usual activity factors (at 3,000 steps: 1.2 sitting, 1.375 light, 1.55 moderate)
   for (const [job, most] of [['sit', 1.22], ['stand', 1.375], ['physical', 1.55]]) { const f = 1.08 + m({ job, steps: 3000 }) / restKcal(200, p, D); assert.ok(f > 1.15 && f <= most, job + f); }
   console.log('alive calories tests passed');

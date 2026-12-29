@@ -250,7 +250,7 @@
   #stepsRow { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:8px 4px; font-size:.86rem; color:var(--muted); }
   #dSteps { width:110px; background:var(--card2); border:1px solid var(--line); border-radius:10px; padding:8px 10px; text-align:right; font-size:1rem; }
   .stats td, .stats th { padding:6px 4px; text-align:right; } .stats th { font-size:.75rem; color:var(--muted); font-weight:600; }
-  .stats tr > :first-child { text-align:left; color:var(--muted); font-weight:500; } .stats td { font-weight:700; }
+  .stats tr > :first-child { text-align:left; color:var(--muted); font-weight:500; } .stats td { font-weight:700; } .stats td small { display:block; font-size:.68rem; font-weight:500; color:var(--muted); white-space:nowrap; }
   .extra { display:flex; width:100%; gap:8px; text-align:left; background:var(--card2); border:1px solid var(--line); border-radius:14px; padding:10px 14px; font-size:.88rem; }
   .extra span { flex:1; min-width:0; } .extra small { color:var(--muted); white-space:nowrap; }
 
@@ -641,11 +641,11 @@
 </dialog>
 
 <script type="module">
-import { parseValue, formatValue, progress, trend, merge, GROUPS, groupOf, weekStart, MUSCLE_GROUPS, exercisesFor, nextSets, energyBalance, buildCircuit, swapMove, circuitText, recommend, suggestSession, parseDuration, pace, cardioWeeks, exerciseSeries, sinceStart, advise, outlook, summarizeSets, setsText, WEEK_PLAN, planFor, shinStatus, caffeineCheck, PROTEIN, periodStats, planSlot, varyDay, muscleStatus, MUSCLES, parseFood, fromUSDA, fromOFF, pickPortion, portionMacros, foodTotals } from './logic.js?v=15';
-import { estimateKcal, exerciseKcal, moveOf, restKcal, movingKcal, DAILY_STEPS, parseHeight, entryOf, toField, toSaved, fitReps } from './calories.js?v=9';
+import { parseValue, formatValue, progress, trend, merge, GROUPS, groupOf, weekStart, MUSCLE_GROUPS, exercisesFor, nextSets, energyBalance, buildCircuit, swapMove, circuitText, recommend, suggestSession, parseDuration, pace, cardioWeeks, exerciseSeries, sinceStart, advise, outlook, summarizeSets, setsText, WEEK_PLAN, planFor, shinStatus, caffeineCheck, PROTEIN, periodStats, planSlot, varyDay, muscleStatus, MUSCLES, parseFood, fromUSDA, fromOFF, pickPortion, portionMacros, foodTotals } from './logic.js?v=16';
+import { estimateKcal, exerciseKcal, moveOf, restKcal, movingKcal, DAILY_STEPS, parseHeight, entryOf, toField, toSaved, fitReps } from './calories.js?v=10';
 import { EXERCISES, closestExercise, suggestExercises } from './exercises.js?v=1';
 import { parseFoods, buildIndex, searchFoods, findFoods } from './foodsearch.js?v=1';
-import { howTo, figureSVG, alternatives, vitruvianSVG } from './technique.js?v=12';
+import { howTo, figureSVG, alternatives, vitruvianSVG } from './technique.js?v=13';
 // Raise a file's v= number when it changes, or browsers may pair this page with an old cached copy and break.
 
 const KEY = 'fireFitTracker', TOKEN_KEY = 'fireFitToken', GIST_KEY = 'fireFitGist';
@@ -1515,23 +1515,26 @@ function renderMuscles() {
   }).join('');
 }
 
-const balance = (from, to, clock) => energyBalance(data.food, from, to, clock, d => restKcal(weightOn(d), bodyInfo(), d), (d, share) => movingKcal(weightOn(d), bodyInfo(), share, data.daily.find(x => x.id === 'day-' + d)?.steps),
+const balance = (from, to, last = today()) => energyBalance(data.food, from, to, last, d => restKcal(weightOn(d), bodyInfo(), d), d => movingKcal(weightOn(d), bodyInfo(), data.daily.find(x => x.id === 'day-' + d)?.steps),
   d => periodStats(data.workouts, data.cardio, d, d, workoutKcal, cardioKcal).kcal);
 function renderStats() {
-  const now = new Date(), clock = { today: today(), part: (now.getHours() * 60 + now.getMinutes()) / 1440 };
-  const mon = weekStart(viewDate), stats = (from, to) => ({ ...balance(from, to, clock), ...periodStats(data.workouts, data.cardio, from, to, workoutKcal, cardioKcal), eaten: Math.round(foodTotals(data.food, from, to).kcal) });
+  const mon = weekStart(viewDate), stats = (from, to) => ({ ...balance(from, to), ...periodStats(data.workouts, data.cardio, from, to, workoutKcal, cardioKcal), eaten: Math.round(foodTotals(data.food, from, to).kcal) });
   const cols = [[viewDate === today() ? 'Today' : longDate(viewDate), stats(viewDate, viewDate)],
     [mon === weekStart(today()) ? 'This week' : 'That week', stats(mon, shiftDate(mon, 6))], ['Week before', stats(shiftDate(mon, -7), shiftDate(mon, -1))]];
+  const versus = ({ fed: { days, eaten, burned } }, week) => {
+    const diff = eaten - burned;
+    return !days ? '–' : `${Math.abs(diff) < 50 ? 'even' : `${commas(Math.abs(diff))} ${diff < 0 ? 'under' : 'over'}`}<small>${commas(eaten)} − ${commas(burned)}</small>${week ? `<small>${days} day${days > 1 ? 's' : ''}</small>` : ''}`;
+  };
   const rows = [['Lifting workouts', s => s.workouts], ['Sets', s => s.sets], ['Cardio sessions', s => s.sessions], ['Cardio minutes', s => Math.round(s.minutes)],
     ['Miles', s => Math.round(s.miles * 10) / 10], ['Workout calories', s => commas(s.kcal)],
-    ['Maintenance', s => commas(s.alive + s.daily)], ['Total burned', s => commas(s.burned)], ['Calories eaten', s => commas(s.eaten)], ['Eaten vs burned', s => s.diff === null ? '–' : Math.abs(s.diff) < 50 ? 'even' : `${commas(Math.abs(s.diff))} ${s.diff < 0 ? 'under' : 'over'}`]];
+    ['Maintenance', s => commas(s.maintenance)], ['Total burned', s => commas(s.burned)], ['Calories eaten', s => commas(s.eaten)], ['Eaten vs burned', versus]];
   $('stats').innerHTML = `<tr><th></th>${cols.map(([h]) => `<th scope="col">${esc(h)}</th>`).join('')}</tr>`
-    + rows.map(([label, f]) => `<tr><th scope="row">${label}</th>${cols.map(([, s]) => `<td>${f(s)}</td>`).join('')}</tr>`).join('');
+    + rows.map(([label, f]) => `<tr><th scope="row">${label}</th>${cols.map(([, s], i) => `<td>${f(s, i > 0)}</td>`).join('')}</tr>`).join('');
   const { job, steps } = bodyInfo(), usual = steps ?? DAILY_STEPS;
   $('stepsRow').hidden = viewDate > today();
   $('stepsLabel').textContent = `Steps ${viewDate === today() ? 'so far today' : longDate(viewDate)}`;
   $('dSteps').value = data.daily.find(x => x.id === 'day-' + viewDate)?.steps ?? ''; $('dSteps').placeholder = commas(usual);
-  $('statsHint').innerHTML = `Blank steps count as ${commas(usual)} a day; leave out work and workouts. Maintenance is an estimate of being alive, job, walking and digestion, up to now. Eaten vs burned only uses days with food logged.${job ? '' : ' <button type="button" class="linkish" id="addJob">Add your job</button> for a closer number.'}`;
+  $('statsHint').innerHTML = `Blank steps count as ${commas(usual)} a day; leave out work and workouts. Maintenance is an estimate of being alive, job, walking and digestion for the whole day. Eaten vs burned is food minus maintenance and workouts, on days with food logged. Today reads low until all your food is in.${job ? '' : ' <button type="button" class="linkish" id="addJob">Add your job</button> for a closer number.'}`;
   if ($('addJob')) $('addJob').onclick = () => $('planBtn').click();
 }
 
@@ -1587,13 +1590,13 @@ const amountText = (qty, label) => /^(g|oz)$/.test(label) ? `${qty} ${label}` : 
 const commas = n => Math.round(n).toLocaleString();
 function renderFood() {
   const list = data.food.filter(f => f.date === viewDate), t = foodTotals(list, viewDate), lb = weightOn(viewDate);
-  const { alive, daily, burned } = balance(viewDate, viewDate, { today: '9999', part: 1 }), diff = t.kcal - burned; // the full day
+  const { maintenance, burned } = balance(viewDate, viewDate, viewDate), diff = t.kcal - burned;
   $('foodTitle').textContent = `Food · ${viewDate === today() ? 'today' : longDate(viewDate)}`;
   $('foodTiles').innerHTML = [['Eaten', commas(t.kcal), 'kcal'], ['Protein', commas(t.protein), 'g'], ['Carbs', commas(t.carbs), 'g'], ['Fat', commas(t.fat), 'g']]
     .map(([k, v, u]) => `<div class="tile"><div class="eyebrow">${k}</div><div class="big">${v}<small>${u}</small></div></div>`).join('');
   $('foodCompare').innerHTML = !list.length ? 'Add what you eat to see how it compares with what you burn.'
     : `<b style="color:var(--text)">${Math.abs(diff) < 50 ? 'About even with' : `${commas(Math.abs(diff))} kcal ${diff < 0 ? 'under' : 'over'}`} the day's burn.</b>
-      Burned: about ${commas(burned)} kcal for the full day (${commas(alive + daily)} maintenance + ${commas(burned - alive - daily)} workouts). Estimate based on ${esc(lb)} lb.`;
+      Burned: about ${commas(burned)} kcal for the full day (${commas(maintenance)} maintenance + ${commas(burned - maintenance)} workouts). Estimate based on ${esc(lb)} lb.`;
   $('foodList').innerHTML = list.map(f => `<div class="frow"><span>${esc(f.name)}<small>${[f.amount, `${commas(f.kcal)} kcal`, `P ${commas(f.protein)}`, `C ${commas(f.carbs)}`, `F ${commas(f.fat)}`].filter(Boolean).map(esc).join(' · ')}</small></span>
     <button class="x" data-food="${esc(f.id)}" aria-label="Delete ${esc(f.name)}">✕</button></div>`).join('');
   $('foodList').querySelectorAll('[data-food]').forEach(b => b.onclick = () => removeItem('food', b.dataset.food, 'food'));
