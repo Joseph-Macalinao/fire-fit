@@ -558,6 +558,7 @@
       <p class="hint">One round = every exercise once, back to back. Rest a minute or two between rounds. Tap 🔄 to replace one.</p>
       <div id="cMoves"></div>
       <button type="button" class="btn" id="cAddMove" style="width:100%">+ Exercise</button>
+      <button type="button" class="btn" id="cLater" style="width:100%" hidden>Keep these changes, I'll do it later</button>
     </div>
     <p class="opt-note">Only the activity is required. Fill in whatever else you have.</p>
     <div class="two">
@@ -614,11 +615,11 @@
 </dialog>
 
 <script type="module">
-import { parseValue, formatValue, progress, trend, merge, GROUPS, groupOf, weekStart, buildCircuit, swapMove, circuitText, recommend, suggestSession, parseDuration, pace, cardioWeeks, exerciseSeries, sinceStart, advise, outlook, summarizeSets, setsText, WEEK_PLAN, planFor, shinStatus, caffeineCheck, PROTEIN, periodStats, planSlot, varyDay, muscleStatus, MUSCLES, parseFood, fromUSDA, fromOFF, pickPortion, portionMacros, foodTotals } from './logic.js?v=9';
+import { parseValue, formatValue, progress, trend, merge, GROUPS, groupOf, weekStart, buildCircuit, swapMove, circuitText, recommend, suggestSession, parseDuration, pace, cardioWeeks, exerciseSeries, sinceStart, advise, outlook, summarizeSets, setsText, WEEK_PLAN, planFor, shinStatus, caffeineCheck, PROTEIN, periodStats, planSlot, varyDay, muscleStatus, MUSCLES, parseFood, fromUSDA, fromOFF, pickPortion, portionMacros, foodTotals } from './logic.js?v=10';
 import { estimateKcal, exerciseKcal, moveOf, restKcal, parseHeight, entryOf, toField, toSaved, fitReps } from './calories.js?v=5';
 import { EXERCISES, closestExercise, suggestExercises } from './exercises.js?v=1';
 import { parseFoods, buildIndex, searchFoods, findFoods } from './foodsearch.js?v=1';
-import { howTo, figureSVG, alternatives, vitruvianSVG } from './technique.js?v=6';
+import { howTo, figureSVG, alternatives, vitruvianSVG } from './technique.js?v=7';
 // Raise a file's v= number when it changes, or browsers may pair this page with an old cached copy and break.
 
 const KEY = 'fireFitTracker', TOKEN_KEY = 'fireFitToken', GIST_KEY = 'fireFitGist';
@@ -1284,11 +1285,28 @@ const setMoves = moves => { $('cMoves').innerHTML = ''; moves.forEach(addMove); 
 const pickCircuit = () => setMoves(buildCircuit(data.workouts, pastCardio(), $('cDate').value || today(), { ...circuitOpts(), taken: readMoves().map(m => m.name).filter(Boolean) }));
 $('cBuild').onclick = () => { if (!readMoves().some(m => m.name) || confirm('Replace the exercises below with a new circuit?')) pickCircuit(); };
 $('cAddMove').onclick = () => addMove().focus();
+// The plan's circuit: log it, or change it and keep it for later that day.
+let planned = null;
+function openPlanned(it, date) {
+  const done = data.cardio.find(c => c.date === date && (c.planKey === it.key || c.type === 'Circuit'));
+  if (done) return openCardio(done);
+  openCardio(); planned = { key: it.key, date };
+  $('cardioTitle').textContent = `Circuit · ${date === today() ? 'today' : longDate(date)}`;
+  $('cDate').value = date; $('cRounds').value = it.rounds; setRadio('cAct', 'Circuit'); setMoves(it.moves); syncOther();
+  $('cLater').hidden = false; $('cCircuit').scrollIntoView({ block: 'start' });
+}
+$('cLater').onclick = () => {
+  [...$('cMoves').children].forEach(r => r.fixName());
+  const moves = readMoves().filter(m => m.name), d = dayRec(planned.date);
+  if (!moves.length) return alert('Add at least one exercise.');
+  d.circuit = { rounds: Math.max(1, Math.round(Number($('cRounds').value) || 1)), moves };
+  $('cardioDlg').close(); touch(d);
+};
 $('todayCircuit').onclick = () => { openCardio(); $('cDate').value = viewDate; setRadio('cAct', 'Circuit'); syncOther(); pickCircuit(); $('cCircuit').scrollIntoView({ block: 'start' }); };
 
 let editingCardio = null;
 function openCardio(c = null) {
-  editingCardio = c;
+  editingCardio = c; planned = null; $('cLater').hidden = true;
   $('cardioTitle').textContent = c ? 'Edit cardio' : 'Log cardio';
   const known = !c || ACTIVITIES.some(([v]) => v === c.type);
   setRadio('cAct', !c ? '' : known ? c.type : 'Other'); $('cOther').value = known ? '' : c.type;
@@ -1315,6 +1333,7 @@ $('cardioForm').onsubmit = ev => {
     [...$('cMoves').children].forEach(r => r.fixName());
     Object.assign(fields, { rounds: Math.max(1, Math.round(num('cRounds') ?? 1)), moves: readMoves().filter(m => m.name) });
   } else if (editingCardio) { delete editingCardio.moves; delete editingCardio.rounds; }
+  if (planned && type === 'Circuit' && fields.date === planned.date) fields.planKey = planned.key;
   if (editingCardio) Object.assign(editingCardio, fields); else data.cardio.push({ id: uid(), ...fields });
   $('cardioDlg').close(); save();
 };
@@ -1340,11 +1359,12 @@ function planDay(date) {
   for (let d = today(); d < date; d = shiftDate(d, 1)) if (![...data.workouts, ...data.cardio].some(x => x.date === d)) {
     const items = planDay(d).items.filter(it => !it.optional);
     workouts.push({ date: d, exercises: items.filter(it => it.kind === 'lift') });
-    cardio.push(...items.filter(it => it.kind === 'cardio').map(it => ({ date: d, type: it.type, seconds: it.minutes * 60 })));
+    cardio.push(...items.filter(it => it.kind === 'cardio').map(it => ({ date: d, type: it.type, seconds: it.minutes * 60, rounds: it.rounds, moves: it.moves })));
   }
   const taken = [...base.items, { key: 'focus' }].map(it => swaps[it.key]).filter(Boolean);
-  const p = { ...varyDay(base, date, workouts, cardio, { avoid: data.settings.avoid, taken, shinPain: shin.latest?.pain > 0 }), movedFrom: slot.movedFrom, missed: slot.missed };
+  const p = { ...varyDay(base, date, workouts, cardio, { avoid: data.settings.avoid, taken, shinPain: shin.latest?.pain > 0, sled: data.settings.sled }), movedFrom: slot.movedFrom, missed: slot.missed };
   p.items = p.items.map(it => {
+    if (it.key === 'circuit' && rec?.circuit) return { ...it, ...rec.circuit }; // changed and saved for later
     const to = swaps[it.key], from = (day[it.key] ? rec.swapFrom?.[it.key] : data.settings.swapFrom?.[it.key]) ?? it.name;
     return it.kind === 'lift' && to && !same(to, it.name) ? { ...it, name: to, group: groupOf(to) ?? it.group, reps: fitReps(to, it.group, it.reps), swappedFrom: same(to, from) ? undefined : from, startWeight: undefined, why: undefined } : it;
   });
@@ -1389,7 +1409,7 @@ function setItem(it, date, on) {
       w.exercises = w.exercises.filter(x => !same(x.name, it.name)); w.updated = Date.now();
       if (!w.exercises.length) { data.workouts = data.workouts.filter(x => x !== w); data.deleted.push(w.id); }
     }
-  } else if (on) data.cardio.push({ id: uid(), date, planKey: it.key, type: it.type, style: it.style, seconds: it.minutes * 60, notes: it.label ?? '', updated: Date.now() });
+  } else if (on) data.cardio.push({ id: uid(), date, planKey: it.key, type: it.type, style: it.style, seconds: it.minutes * 60, notes: it.label ?? '', ...(it.moves && { rounds: it.rounds, moves: it.moves }), updated: Date.now() });
   else for (const c of data.cardio.filter(c => c.date === date && (c.planKey === it.key || same(c.type, it.type)))) { data.cardio = data.cardio.filter(x => x !== c); data.deleted.push(c.id); }
   save();
 }
@@ -1465,11 +1485,11 @@ function renderToday() {
     + (p.circuit ? '<p class="hint" style="margin:0 0 8px">4 rounds at a hard but controlled pace, 90 sec rest between rounds. Check each one off when you finish your rounds.</p>' : '');
   $('todayItems').innerHTML = p.items.length ? p.items.map((it, i) => {
     const w = it.kind === 'lift' ? tryWeight(it, viewDate) : null;
-    const detail = it.kind === 'cardio' ? esc(it.label ?? `${it.minutes} min`) : `${esc(it.label ?? `${it.sets} × ${it.reps}`)}${w ? ` · <em>try ${esc(w)} lb</em>` : ''}`;
+    const detail = it.kind === 'cardio' ? esc(it.moves ? circuitText(it) : it.label ?? `${it.minutes} min`) : `${esc(it.label ?? `${it.sets} × ${it.reps}`)}${w ? ` · <em>try ${esc(w)} lb</em>` : ''}`;
     return `<div class="titem"><label class="tcheck"><input type="checkbox" data-i="${i}" aria-label="Done: ${esc(it.name)}" ${itemDone(it, viewDate) ? 'checked' : ''}><span class="tbox" aria-hidden="true"></span></label>
-      <button type="button" class="tinfo" data-how="${esc(it.name)}" data-n="${i}"><span><b>${esc(it.name)}</b><small>${detail}${it.swappedFrom ? ` · swapped for ${esc(it.swappedFrom)}` : ''}${it.why ? `<br>${esc(it.why)}` : ''}</small></span><i>${it.kind === 'lift' ? 'How to / swap ›' : 'How to ›'}</i></button></div>`;
+      <button type="button" class="tinfo" data-how="${esc(it.name)}" data-n="${i}"><span><b>${esc(it.name)}</b><small>${detail}${it.swappedFrom ? ` · swapped for ${esc(it.swappedFrom)}` : ''}${it.why ? `<br>${esc(it.why)}` : ''}</small></span><i>${it.moves ? 'Swap / log ›' : it.kind === 'lift' ? 'How to / swap ›' : 'How to ›'}</i></button></div>`;
   }).join('') : extras.length ? '' : `<div class="empty">${p.skipped ? 'Rest day on a 4-day week.' : 'Rest day. Recover and sleep well.'}</div>`;
-  $('todayItems').querySelectorAll('[data-how]').forEach(b => b.onclick = () => openHow(b.dataset.how, p.items[+b.dataset.n], viewDate));
+  $('todayItems').querySelectorAll('[data-how]').forEach(b => b.onclick = () => { const it = p.items[+b.dataset.n]; it.moves ? openPlanned(it, viewDate) : openHow(b.dataset.how, it, viewDate); });
   $('todayItems').querySelectorAll('[data-i]').forEach(cb => cb.onchange = () => setItem(p.items[+cb.dataset.i], viewDate, cb.checked));
   $('todayExtra').innerHTML = extras.length ? '<div class="eyebrow">Also logged</div>' + extras.map((x, i) =>
     `<button type="button" class="extra" data-x="${i}"><span>✓ ${esc(x.text)}</span><small>${x.kcal ? `~${x.kcal} kcal ` : ''}›</small></button>`).join('') : '';

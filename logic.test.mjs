@@ -516,3 +516,18 @@ console.log('plan / shin / caffeine tests passed');
   assert.deepEqual(merge({ metrics: [], entries: [], cardio: [c] }, { metrics: [], entries: [] }).cardio, [c]);
   console.log('circuit tests passed');
 }
+
+// the plan has a circuit every week, on the hard cardio day
+{
+  const { planFor, varyDay, buildCircuit } = await import('./logic.js');
+  const st = { planStart: '2026-12-21', days: 5 }, plan = (d, o, ws = [], cs = []) => varyDay(planFor(d, st), d, ws, cs, o);
+  const sat = plan('2027-01-02'), [circuit, intervals] = sat.items;
+  assert.equal(sat.title, 'Circuit + intervals'); assert.equal(circuit.type, 'Circuit'); assert.equal(circuit.moves.length, 6); assert.equal(circuit.rounds, 3);
+  assert.deepEqual([intervals.key, intervals.rounds, intervals.minutes], ['hard', 5, 15]); // half of week 2's nine
+  assert.deepEqual(plan('2027-01-02').items, sat.items); // doesn't change between looks
+  assert.equal(new Set(['2027-01-02', '2027-01-09', '2027-01-16', '2027-01-23'].map(d => plan(d).items[0].moves.map(m => m.name).join())).size, 4); // differs by week
+  assert.ok(!plan('2027-01-02', { shinPain: true }).items[0].moves.some(m => /jump|burpee|mountain/i.test(m.name)));
+  assert.equal(plan('2026-12-26').items.length, 1); // days before the varying plan keep what they had
+  for (const d of ['2026-12-28', '2026-12-29', '2026-12-30', '2027-01-01']) assert.ok(!plan(d).items.some(i => i.type === 'Circuit'), d);
+  console.log('planned circuit tests passed');
+}

@@ -330,7 +330,7 @@ const FOCUS = { chest: ['DB bench press', 'Incline DB press'], shoulders: ['Late
 // the main lift, unless it was done in the last 10 days, then the version done longest ago; nothing that hits a muscle
 // that needs rest; one extra exercise for the least-worked muscle; and the cardio machine used longest ago.
 // `avoid` = exercises ruled out, `taken` = exercises already chosen through a swap.
-export function varyDay(p, date, workouts, cardio, { avoid = [], taken = [], shinPain = false } = {}) {
+export function varyDay(p, date, workouts, cardio, { avoid = [], taken = [], shinPain = false, sled = false } = {}) {
   if (date < SHIFT_FROM) return p;
   const ws = workouts.filter(w => w.date < date), cs = cardio.filter(c => c.date < date), status = muscleStatus(ws, cs, date);
   const lastDone = {};
@@ -360,7 +360,14 @@ export function varyDay(p, date, workouts, cardio, { avoid = [], taken = [], shi
     const extra = focus({ key: 'focus', kind: 'lift' });
     if (extra) items.splice(items.findLastIndex(it => it.kind === 'lift') + 1, 0, extra);
   }
-  return { ...p, items: items.map(it => {
+  // the hard cardio day opens with a circuit and does half the intervals after it
+  if (p.hard) {
+    const it = items[0], rounds = Math.ceil(it.rounds / 2);
+    items[0] = { ...it, rounds, minutes: rounds * 3, label: `After the circuit: 1 min hard, 2 min easy × ${rounds} rounds` };
+    items.unshift({ key: 'circuit', kind: 'cardio', type: 'Circuit', name: 'Circuit', style: 'HIIT', hard: true, minutes: 20, rounds: 3,
+      moves: buildCircuit(ws, cs, date, { avoid, shinPain, sled, random: seeded(date) }) });
+  }
+  return { ...p, title: p.hard ? 'Circuit + intervals' : p.title, items: items.map(it => {
     if (it.kind !== 'cardio' || it.type !== 'Bike') return it;
     const type = oldest(LOW_IMPACT);
     return { ...it, type, name: it.style === 'Intervals' ? `${type} intervals` : type };
@@ -368,6 +375,8 @@ export function varyDay(p, date, workouts, cardio, { avoid = [], taken = [], shi
 }
 
 // ---------- circuits ----------
+// The same "random" numbers every time for the same date, so a planned circuit doesn't change each time the page draws.
+const seeded = text => { let h = [...text].reduce((a, c) => Math.imul(a ^ c.charCodeAt(0), 16777619), 2166136261); return () => { h = Math.imul(h ^ (h >>> 15), 2246822519) + 1 | 0; return ((h ^ (h >>> 13)) >>> 0) / 2 ** 32; }; };
 // What a circuit is built from: one exercise per slot, reps light enough to go straight to the next.
 export const CIRCUIT = {
   legs: { 'Goblet squat': '12', 'Bodyweight squat': '20', 'Walking lunges': '10', 'Reverse lunges': '10', 'Step-ups': '10', 'DB thruster': '10', 'Jump squat': '12', 'Wall sit': '30 sec' },
