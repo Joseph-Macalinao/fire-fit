@@ -311,6 +311,9 @@
   .sugg button:first-child { border-top:0; } .sugg button.on, .sugg button:hover { background:var(--card2); } .sugg small { color:var(--muted); font-size:.72rem; white-space:nowrap; }
   .fixed { grid-column:1/-1; font-size:.78rem; color:var(--muted); } .rowkcal { flex:1; font-size:.76rem; color:var(--muted); } td.kc { color:var(--muted); text-align:right; white-space:nowrap; }
   #woRows { display:flex; flex-direction:column; gap:10px; }
+  #woCardioRows { display:flex; flex-direction:column; gap:8px; margin-bottom:8px; }
+  .crow { display:grid; grid-template-columns:minmax(0,1fr) 96px 34px; gap:8px; align-items:end; background:var(--card2); border-radius:10px; padding:10px; }
+  .crow input, .crow select { background:var(--card); padding:9px 10px; } .crow .x { padding:9px 6px; font-size:1.1rem; }
   .row-tools, .setlist { grid-column:1/-1; }
   .row-tools { display:flex; justify-content:flex-end; margin-top:-2px; }
   .sets-lines { display:flex; flex-direction:column; gap:6px; margin-bottom:8px; }
@@ -370,7 +373,7 @@
     <div id="todayAlerts"></div>
     <div class="titems" id="todayItems"></div>
     <div class="titems" id="todayExtra" style="margin-top:8px"></div>
-    <div class="today-foot" id="todayFoot"><button class="btn primary" id="todayLog"></button><button class="btn" id="todayCardio">Log cardio</button><button class="btn" id="todayCircuit">Give me a circuit</button><button class="btn danger" id="unwellBtn">Feel unwell?</button></div>
+    <div class="today-foot" id="todayFoot"><button class="btn primary" id="todayLog"></button><button class="btn" id="todayCardio">Log cardio</button><button class="btn" id="todayOwn"></button><button class="btn" id="todayCircuit">Give me a circuit</button><button class="btn danger" id="unwellBtn">Feel unwell?</button></div>
     <p class="hint" id="todayKcal" style="margin-top:10px"></p>
     <p class="hint" id="todayTip" style="margin-top:10px">Stop each set with 1–2 reps left in the tank.</p>
   </section>
@@ -594,9 +597,11 @@
   <form id="woForm">
     <label id="woDateRow">Date <input id="woDate" type="date" required></label>
     <div class="works" id="woWorks"></div>
+    <label id="woNameRow" hidden>Workout name <input id="woName" maxlength="60" autocomplete="off" placeholder="My workout"></label>
     <div id="woRows"></div>
     <button type="button" class="btn" id="addRow">+ Exercise</button>
-    <div class="dlg-actions"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary">Save workout</button></div>
+    <div id="woCardio" hidden><div id="woCardioRows"></div><button type="button" class="btn" id="addCardioRow" style="width:100%">+ Cardio</button></div>
+    <div class="dlg-actions"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary" id="woSave">Save workout</button></div>
   </form>
 </dialog>
 
@@ -1039,9 +1044,11 @@ function readRow(row) {
 }
 const woWorks = () => { $('woWorks').innerHTML = worksText([...$('woRows').children].map(readRow)); };
 for (const ev of ['input', 'click', 'focusin']) $('woForm').addEventListener(ev, woWorks); // focusin: picking a suggestion moves on to the next box
-let editingWo = null;
-function openWorkout(rows, existing = null) {
-  editingWo = existing;
+let editingWo = null, ownDate = null; // ownDate: the window is building that day's workout, not logging one
+function openWorkout(rows, existing = null, own = null) {
+  editingWo = existing; ownDate = own;
+  $('woNameRow').hidden = $('woCardio').hidden = !own; $('woCardioRows').innerHTML = ''; $('woName').value = '';
+  $('woSave').textContent = own ? 'Save to dashboard' : 'Save workout';
   $('woTitle').textContent = existing ? `Edit workout · ${longDate(existing.date)}` : 'Workout';
   $('woDateRow').hidden = !!existing; // editing keeps the day it was logged on
   $('woDate').value = existing?.date ?? today(); $('woRows').innerHTML = '';
@@ -1083,9 +1090,48 @@ $('muscleBody').onclick = ev => { const m = ev.target.closest('[data-m]')?.datas
 
 $('startSuggested').onclick = () => openWorkout(suggestSession(data.workouts, today(), 4, data.cardio));
 $('addRow').onclick = () => addRow().focus();
+
+// ---------- your own workout for a day, in place of the plan's ----------
+function addCardioRow(c = {}) {
+  const row = document.createElement('div');
+  row.className = 'crow';
+  const types = ACTIVITIES.map(([v]) => v).filter(v => v !== 'Circuit' && v !== 'Other');
+  row.innerHTML = `<label>Cardio <select>${types.map(v => `<option>${esc(v)}</option>`).join('')}</select></label>
+    <label>Minutes <input type="number" min="1" max="600" step="any" inputmode="decimal" placeholder="20"></label><button type="button" class="x" aria-label="Remove cardio">✕</button>`;
+  row.dataset.key = c.key ?? 'own-' + uid();
+  if (c.type) row.querySelector('select').value = c.type;
+  row.querySelector('input').value = c.minutes ?? '';
+  row.querySelector('.x').onclick = () => row.remove();
+  $('woCardioRows').append(row);
+  return row.querySelector('select');
+}
+$('addCardioRow').onclick = () => addCardioRow().focus();
+function openDayWorkout(date) {
+  const own = data.daily.find(x => x.id === 'day-' + date)?.custom;
+  openWorkout(own?.items.filter(it => it.kind === 'lift') ?? [], null, date);
+  $('woTitle').textContent = `${own ? 'Edit' : 'Create'} your workout · ${longDate(date)}`;
+  $('woDateRow').hidden = true; $('woDate').value = date; $('woName').value = own?.title ?? '';
+  own?.items.filter(it => it.kind === 'cardio').forEach(addCardioRow);
+}
+function saveDayWorkout(exercises) {
+  const cardio = [...$('woCardioRows').children].map(row => ({ key: row.dataset.key, kind: 'cardio', type: row.querySelector('select').value, name: row.querySelector('select').value, minutes: Number(row.querySelector('input').value) }));
+  if (!exercises.length && !cardio.length) return alert('Add at least one exercise or some cardio.');
+  if (cardio.some(c => !(c.minutes > 0))) return alert('Enter the minutes for each cardio.');
+  const items = [...exercises.map(x => ({ key: 'own-' + x.name.toLowerCase(), kind: 'lift', ...x })), ...cardio];
+  const twice = items.find((it, i) => items.findIndex(o => same(o.name, it.name)) !== i); // checkmarks go by name
+  if (twice) return alert(`${twice.name} is in there twice. Put it all in one row.`);
+  const d = dayRec(ownDate);
+  d.custom = { title: $('woName').value.trim(), items };
+  $('woDlg').close(); touch(d);
+}
+function dropDayWorkout(date) {
+  if (!confirm('Remove your workout and go back to the plan for this day? Anything already logged stays.')) return;
+  const d = dayRec(date); delete d.custom; touch(d);
+}
 $('woForm').onsubmit = ev => {
   ev.preventDefault();
   const exercises = [...$('woRows').children].map(row => { row.fixName(); return readRow(row); }).filter(x => x.name); // blank rows are ignored
+  if (ownDate) return saveDayWorkout(exercises);
   if (!exercises.length) return alert('Add at least one exercise name.');
   const fields = { date: $('woDate').value, exercises, updated: Date.now() };
   if (editingWo) Object.assign(editingWo, fields); else data.workouts.push({ id: uid(), ...fields });
@@ -1461,6 +1507,7 @@ function planDay(date) {
   const slot = planSlot(date, today(), data.settings, new Set([...data.workouts, ...data.cardio].map(x => x.date)));
   const rec = data.daily.find(x => x.id === 'day-' + date), day = rec?.swaps ?? {}, always = data.settings.swaps ?? {};
   const shin = shinNow(), base = planFor(date, data.settings, shin, slot), swaps = { ...always, ...day };
+  if (rec?.custom) return { week: base.week, title: rec.custom.title || 'My workout', items: rec.custom.items.map(it => ({ ...it, custom: true })), custom: true };
   // days ahead are planned as if the days before them went to plan
   const workouts = [...data.workouts], cardio = [...data.cardio];
   for (let d = today(); d < date; d = shiftDate(d, 1)) if (![...data.workouts, ...data.cardio].some(x => x.date === d)) {
@@ -1498,6 +1545,7 @@ function swapItem(it, date, to, always) {
 
 // Numbers for a planned lift: a step up from the last time it was logged. The plan's own only count the first time.
 function numbersFor(it, date) {
+  if (it.custom) return { sets: it.sets, reps: it.reps, weight: it.weight, ...(it.setList && { setList: it.setList }) }; // your own workout: exactly what you typed
   const n = advise(data.workouts.filter(w => w.date < date), it.name)?.next, { benchStart } = data.settings; // never set: the plan's own number
   return n ? { ...n, sets: n.sets ?? it.sets, reps: n.reps || it.reps }
     : { sets: it.sets, reps: it.reps, weight: (it.startWeight && benchStart !== undefined ? benchStart : it.startWeight) ?? null };
@@ -1524,8 +1572,8 @@ function setItem(it, date, on) {
 
 function openHow(name, item, date) {
   const { fig, tips } = howTo(name);
-  $('howSwap').hidden = !(item?.kind === 'lift'); $('swapPick').hidden = true; $('swapOpen').hidden = false; $('swapAlways').checked = false;
-  if (item?.kind === 'lift') {
+  $('howSwap').hidden = item?.kind !== 'lift' || !!item.custom; $('swapPick').hidden = true; $('swapOpen').hidden = false; $('swapAlways').checked = false;
+  if (item?.kind === 'lift' && !item.custom) {
     const opts = [...(item.swappedFrom ? [item.swappedFrom] : []), ...alternatives(item.swappedFrom ?? name, item.group).filter(n => !same(n, name) && !same(n, item.swappedFrom ?? ''))];
     $('swapList').innerHTML = opts.map((n, i) => `<button type="button" class="swapc" data-to="${esc(n)}">${i === 0 && item.swappedFrom ? `↩ Back to ${esc(n)}` : esc(n)}</button>`).join('');
     $('swapList').querySelectorAll('[data-to]').forEach(b => b.onclick = () => {
@@ -1601,15 +1649,20 @@ function renderToday() {
 
   const alerts = [];
   if (p.items.some(it => it.hard) && Object.values(st.health || {}).some(Boolean)) alerts.push(['warn', 'Get a physical before hard cardio', 'You flagged a health risk in Plan settings. Check with a doctor before doing the hard intervals.']);
+  if (p.custom && shin.latest?.pain > 0 && p.items.some(it => /run|stair|jump rope/i.test(it.name))) alerts.push(['warn', 'Go easy on your shins', 'You logged shin pain, and this workout has running, stairs or jumping in it.']);
   $('todayAlerts').innerHTML = alerts.map(([cls, t, b]) => `<div class="alert ${cls}"><b>${esc(t)}</b>${esc(b)}</div>`).join('')
+    + (p.custom ? '<p class="hint" style="margin:0 0 8px">Your own workout. <button type="button" class="linkish" id="ownDrop">Use the plan instead</button></p>' : '')
     + (p.missed ? '<p class="hint" style="margin:0 0 8px">Nothing logged, so this workout moved to the next day.</p>'
       : p.movedFrom ? `<p class="hint" style="margin:0 0 8px">Moved from ${esc(longDate(p.movedFrom))}. The rest of the plan shifted with it.</p>` : '')
     + (p.circuit ? '<p class="hint" style="margin:0 0 8px">4 rounds at a hard but controlled pace, 90 sec rest between rounds. Check each one off when you finish your rounds.</p>' : '');
+  if (p.custom) $('ownDrop').onclick = () => dropDayWorkout(viewDate);
+  $('todayOwn').textContent = p.custom ? 'Edit my workout' : 'Create my own workout';
+  $('todayOwn').hidden = viewDate < today() && !p.custom;
   $('todayItems').innerHTML = p.items.length ? p.items.map((it, i) => {
     const n = it.kind === 'lift' ? numbersFor(it, viewDate) : null, own = n && (n.sets !== it.sets || n.reps !== it.reps); // your numbers, not the plan's
-    const detail = it.kind === 'cardio' ? esc(it.moves ? circuitText(it) : it.label ?? `${it.minutes} min`) : `${setsText(n) ? `<em>try ${esc(setsText(n))}</em>` : esc((own ? null : it.label) ?? `${n.sets} × ${n.reps}`)}${n.weight && !setsText(n) ? ` · <em>try ${esc(n.weight)} lb</em>` : ''}`;
+    const detail = it.custom && it.kind === 'lift' ? esc(setsText(n) ?? [setsReps(n), n.weight ? `${n.weight} lb` : ''].filter(Boolean).join(' · ')) : it.kind === 'cardio' ? esc(it.moves ? circuitText(it) : it.label ?? `${it.minutes} min`) : `${setsText(n) ? `<em>try ${esc(setsText(n))}</em>` : esc((own ? null : it.label) ?? `${n.sets} × ${n.reps}`)}${n.weight && !setsText(n) ? ` · <em>try ${esc(n.weight)} lb</em>` : ''}`;
     return `<div class="titem"><label class="tcheck"><input type="checkbox" data-i="${i}" aria-label="Done: ${esc(it.name)}" ${itemDone(it, viewDate) ? 'checked' : ''}><span class="tbox" aria-hidden="true"></span></label>
-      <button type="button" class="tinfo" data-how="${esc(it.name)}" data-n="${i}"><span><b>${esc(it.name)}</b><small>${detail}${it.swappedFrom ? ` · swapped for ${esc(it.swappedFrom)}` : ''}${it.why ? `<br>${esc(it.why)}` : ''}</small></span><i>${it.moves ? 'Swap / log ›' : it.kind === 'lift' ? 'How to / swap ›' : 'How to ›'}</i></button></div>`;
+      <button type="button" class="tinfo" data-how="${esc(it.name)}" data-n="${i}"><span><b>${esc(it.name)}</b><small>${detail}${it.swappedFrom ? ` · swapped for ${esc(it.swappedFrom)}` : ''}${it.why ? `<br>${esc(it.why)}` : ''}</small></span><i>${it.moves ? 'Swap / log ›' : it.kind === 'lift' && !it.custom ? 'How to / swap ›' : 'How to ›'}</i></button></div>`;
   }).join('') : extras.length ? '' : `<div class="empty">${p.skipped ? 'Rest day on a 4-day week.' : 'Rest day. Recover and sleep well.'}</div>`;
   $('todayItems').querySelectorAll('[data-how]').forEach(b => b.onclick = () => { const it = p.items[+b.dataset.n]; it.moves ? openPlanned(it, viewDate) : openHow(b.dataset.how, it, viewDate); });
   $('todayItems').querySelectorAll('[data-i]').forEach(cb => cb.onchange = () => setItem(p.items[+cb.dataset.i], viewDate, cb.checked));
@@ -1632,6 +1685,7 @@ $('todayLog').onclick = () => {
   openWorkout(rows, existing ?? null);
   $('woDate').value = viewDate;
 };
+$('todayOwn').onclick = () => openDayWorkout(viewDate);
 $('todayCardio').onclick = () => { openCardio(); $('cDate').value = viewDate; };
 
 // ---------- food ----------
