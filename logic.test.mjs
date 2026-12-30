@@ -295,11 +295,17 @@ console.log('plan / shin / caffeine tests passed');
   assert.deepEqual([fitReps('Dead bug', 'core', '60 sec'), fitReps('Side plank', 'core', '60 sec'), fitReps('Dead hang', 'carry', '60 ft'), fitReps('DB row', 'pull', '10')], ['10', '60 sec', '30 sec', '10']);
   // every conditioning exercise can be logged as cardio, and gives a sane number: 20 minutes at 200 lb
   const { EXERCISES: ALL } = await import('./exercises.js');
-  for (const x of ALL.filter(x => x.group === 'cardio')) { const v = estimateKcal({ cardio: [{ type: x.name, seconds: 1200 }] }, 200); assert.ok(v >= 50 && v <= 200, `${x.name}: ${v}`); }
+  for (const x of ALL.filter(x => x.group === 'cardio')) { const v = estimateKcal({ cardio: [{ type: x.name, seconds: 1200 }] }, 200); assert.ok(v >= 50 && v <= 233, `${x.name}: ${v}`); }
   // cardio: standard values for an 80 kg person, resting burn left out
   // (compared before the deliberate cut)
   const c = (o, p = {}) => estimateKcal({ cardio: [{ seconds: 1800, ...o }] }, 176.4, p, '2026-01-01') / LOW;
-  assert.ok(LOW <= 0.75);
+  assert.equal(LOW, 0.875);
+  { // the cut reaches lifting and cardio alike
+    const x = { name: "Back squat", sets: 100, reps: "8", weight: 185 }, me = { cm: 177.8, born: 1998, sex: "m" };
+    assert.equal(estimateKcal({ exercises: [{ ...x, sets: 3 }] }, 185, me, "2026-01-01"), 35); // 40.5 before the cut
+    assert.equal(exerciseKcal(x, 185, me, "2026-01-01"), estimateKcal({ exercises: [x] }, 185, me, "2026-01-01"));
+    assert.equal(estimateKcal({ cardio: [{ type: "Run", seconds: 1800, distance: 3 }] }, 185, me, "2026-01-01"), 355); // 405 before the cut
+  }
   assert.ok(c({ type: 'Stair climber', floors: 100 }) > c({ type: 'Stair climber', floors: 60 }));
   near(c({ type: 'Run', distance: 3 }), 386, 0.02, '6 mph run'); // about 1 kcal per kg per km
   near(c({ type: 'Walk', distance: 1.5 }), 112, 0.1, '3 mph walk'); // Compendium: 3.8 METs

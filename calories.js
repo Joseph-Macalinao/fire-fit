@@ -7,8 +7,8 @@ import { findExercise } from './exercises.js?v=1';
 // Walking, rucks, vests: US Army LCDA equations (Looney 2022, MSSE 54:646). Running, bike watts: ACSM equations.
 // Rower: Concept2's formula. Heart rate: Keytel 2005 (J Sports Sci 23:289). Everything else: 2024 Compendium METs.
 const G = 9.81, KG = 1 / 2.2046, J_PER_KCAL = 4184;
-// Kept low on purpose: every estimate, lifting and cardio, is cut by a quarter. Calories typed in by hand are not touched.
-export const LOW = 0.75;
+// Kept low on purpose: every estimate, lifting and cardio, is cut by 12.5%. Calories typed in by hand are not touched.
+export const LOW = 0.875;
 const COMPOUND = 7.3, ISOLATION = 14; // energy burned per unit of work, medians from Reis 2017
 const SET_KCAL = 1.4, LYTLE_REF = 103; // per-set cost of Lytle's average person, and that person's score below
 
