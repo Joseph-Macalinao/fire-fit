@@ -131,13 +131,18 @@ const sq = (date, sets, reps, weight) => A(date, { name: 'Back squat', group: 'l
 assert.equal(advise([], 'Back squat'), null);
 assert.deepEqual(advise([sq('2026-12-01', 4, '5', 205)], 'Back squat').next, { sets: 4, reps: '5', weight: 210 }); // every rep done -> +5
 assert.deepEqual(advise([A('2026-12-01', { name: 'Bench press', group: 'push', sets: 3, reps: '8', weight: 155 })], 'Bench press').next, { sets: 3, reps: '8', weight: 160 });
-assert.deepEqual(advise([A('2026-12-01', { name: 'Bench press', group: 'push', sets: 3, reps: '6', weight: 155 })], 'Bench press', 'push', '8').next, { sets: 3, reps: '8', weight: 155 }); // short of plan's 8 -> hold
-assert.equal(advise([A('2026-12-01', { name: 'DB row', group: 'pull', sets: 3, reps: '5', weight: 60 })], 'DB row').next.weight, 65);
-// reps dropped at the same weight -> hold
-const held = advise([sq('2026-12-08', 3, '6', 205)], 'Back squat', 'legs', '8');
-assert.deepEqual(held.next, { sets: 3, reps: '8', weight: 205 }); assert.match(held.why, /stay at 205/);
+// only last time counts, not the plan: 6 reps means 6 reps next time
+assert.deepEqual(advise([sq('2026-12-01', 4, '8', 200), sq('2026-12-08', 3, '6', 205)], 'Back squat').next, { sets: 3, reps: '6', weight: 210 });
+const nx = (name, group, reps, weight, sets = 3) => { const n = advise([A('2026-12-01', { name, group, sets, reps, weight })], name).next; return [n.sets, n.reps, n.weight]; };
+assert.deepEqual(nx('DB row', 'pull', '5', 60), [3, '5', 65]);
+assert.deepEqual(nx('Bicep curls', 'pull', '10', 30), [3, '10', 32.5]); // small muscles go up 2.5
+assert.deepEqual(nx('Lateral raises', 'push', '12', 15), [3, '13', 15]); // 2.5 on 15 lb is a big jump: a rep first
+assert.deepEqual(nx('Lateral raises', 'push', '15', 15), [3, '8', 17.5]); // enough reps: heavier, for fewer
+assert.deepEqual(nx('Push-ups', 'push', '20', null), [3, '21', null]);
+assert.deepEqual(nx('Plank', 'core', '30 sec', null), [3, '35 sec', null]);
+assert.deepEqual(nx('Farmer carry', 'carry', '40 yd', 70), [3, '40 yd', 75]);
+assert.deepEqual(nx('Back squat', 'legs', '8 each', 100), [3, '8 each', 100]); // can't read it: repeat
 assert.equal(advise([sq('2026-12-01', 4, '5', 185), sq('2026-12-08', 4, '5', 205)], 'back SQUAT').last.weight, 205); // latest, any case
-assert.match(advise([A('2026-12-01', { name: 'Farmer carry', group: 'carry', sets: 3, reps: '40 yd', weight: 70 })], 'Farmer carry').why, /beat/);
 assert.deepEqual(advise([A('2026-12-01', { name: 'Plank', group: 'core', sets: null, reps: '', weight: null })], 'Plank').next, { sets: null, reps: '', weight: null });
 console.log('start + advice tests passed');
 
@@ -169,16 +174,16 @@ assert.equal(exerciseSeries(wps)[0].points[0].value, 245);
 assert.deepEqual(advise(wps, 'Back squat').next, { sets: 4, reps: '3', weight: 250,
   setList: [{ reps: '5', weight: 230 }, { reps: '5', weight: 240 }, { reps: '3', weight: 250 }, { reps: '8', weight: 210 }] }); // every set +5
 const missed = [{ reps: '8', weight: 185 }, { reps: '8', weight: 185 }, { reps: '6', weight: 185 }];
-const am = advise([W('m', '2026-12-01', [{ name: 'Bench press', group: 'push', ...summarizeSets(missed), setList: missed }])], 'Bench press', 'push', '8');
-assert.equal(am.next.weight, 185); assert.deepEqual(am.next.setList.map(x => x.reps), ['8', '8', '8']); // last set short -> hold, aim for 8s
-const ap = advise([A('2026-12-01', { name: 'Assisted pull-up', group: 'pull', sets: 4, reps: '6', weight: 90 })], 'Assisted pull-up', 'pull', '6');
+const am = advise([W('m', '2026-12-01', [{ name: 'Bench press', group: 'push', ...summarizeSets(missed), setList: missed }])], 'Bench press');
+assert.equal(am.next.weight, 185); assert.deepEqual(am.next.setList.map(x => x.reps), ['8', '8', '7']); // the set that fell short of your best goes up first
+const ap = advise([A('2026-12-01', { name: 'Assisted pull-up', group: 'pull', sets: 4, reps: '6', weight: 90 })], 'Assisted pull-up');
 assert.equal(ap.next.weight, 85); assert.match(ap.why, /less assistance/);
 const bw = [{ reps: '10', weight: null }, { reps: '8', weight: null }];
 assert.deepEqual(advise([W('q', '2026-12-01', [{ name: 'Pull-ups', group: 'pull', ...summarizeSets(bw), setList: bw }])], 'Pull-ups').next.setList,
-  [{ reps: '11', weight: null }, { reps: '9', weight: null }]); // bodyweight: a rep on each set
+  [{ reps: '10', weight: null }, { reps: '9', weight: null }]);
 const hi = [{ reps: '12', weight: 100 }, { reps: '10', weight: 100 }];
 assert.deepEqual(advise([W('h', '2026-12-01', [{ name: 'Bench press', group: 'push', ...summarizeSets(hi), setList: hi }])], 'Bench press').next.setList,
-  [{ reps: '12', weight: 100 }, { reps: '10', weight: 100 }]); // 10 < top-set 12 -> hold
+  [{ reps: '12', weight: 100 }, { reps: '11', weight: 100 }]);
 console.log('per-set tests passed');
 
 // many exercises/sets for one area in one workout still count once

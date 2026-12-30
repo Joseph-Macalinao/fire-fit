@@ -1,4 +1,4 @@
-import { GROUPS, groupOf } from './logic.js?v=19';
+import { GROUPS, groupOf } from './logic.js?v=20';
 
 // How-to cards: a side-view stick-figure drawing (start -> finish) plus coaching cues.
 // Poses are joint points in a 120-wide frame, ground at y=112: h head, s shoulder, p hip,
@@ -167,7 +167,7 @@ const TIPS = {
     breathe: 'Breathe out as you curl, in as you lower.' },
 };
 TIPS.bikeorrow = { do: [...TIPS.bike.do.slice(0, 3), 'Rower: legs, then body, then arms; reverse on the way back'], avoid: TIPS.bike.avoid, breathe: TIPS.bike.breathe };
-TIPS.assisted = { ...TIPS.pull, note: 'Kneel or stand on the machine pad, or put a foot in a band. More assistance makes it easier. Once you hit every rep, the app suggests 5 lb less assistance.' };
+TIPS.assisted = { ...TIPS.pull, note: 'Kneel or stand on the machine pad, or put a foot in a band. More assistance makes it easier. After each session, the app suggests 5 lb less assistance.' };
 
 // ---- the rest of the library ----
 const W = { h: [61, 24], s: [60, 34], p: [60, 62], k: [67, 86], f: [72, 111], k2: [54, 87], f2: [48, 111] }; // walking

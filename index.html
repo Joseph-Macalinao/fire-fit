@@ -648,11 +648,11 @@
 </dialog>
 
 <script type="module">
-import { parseValue, formatValue, progress, trend, merge, GROUPS, groupOf, weekStart, MUSCLE_GROUPS, musclesWorked, exercisesFor, nextSets, energyBalance, ownFood, withOwn, buildCircuit, swapMove, circuitText, recommend, suggestSession, parseDuration, pace, cardioWeeks, exerciseSeries, sinceStart, advise, outlook, summarizeSets, setsText, WEEK_PLAN, planFor, shinStatus, caffeineCheck, PROTEIN, periodStats, planSlot, varyDay, muscleStatus, MUSCLES, parseFood, fromUSDA, fromOFF, pickPortion, portionMacros, foodTotals } from './logic.js?v=19';
+import { parseValue, formatValue, progress, trend, merge, GROUPS, groupOf, weekStart, MUSCLE_GROUPS, musclesWorked, exercisesFor, nextSets, energyBalance, ownFood, withOwn, buildCircuit, swapMove, circuitText, recommend, suggestSession, parseDuration, pace, cardioWeeks, exerciseSeries, sinceStart, advise, outlook, summarizeSets, setsText, WEEK_PLAN, planFor, shinStatus, caffeineCheck, PROTEIN, periodStats, planSlot, varyDay, muscleStatus, MUSCLES, parseFood, fromUSDA, fromOFF, pickPortion, portionMacros, foodTotals } from './logic.js?v=20';
 import { estimateKcal, exerciseKcal, moveOf, restKcal, movingKcal, DAILY_STEPS, parseHeight, entryOf, toField, toSaved, fitReps } from './calories.js?v=10';
 import { EXERCISES, closestExercise, suggestExercises } from './exercises.js?v=1';
 import { parseFoods, buildIndex, searchFoods, findFoods } from './foodsearch.js?v=1';
-import { howTo, figureSVG, alternatives, vitruvianSVG } from './technique.js?v=16';
+import { howTo, figureSVG, alternatives, vitruvianSVG } from './technique.js?v=17';
 // Raise a file's v= number when it changes, or browsers may pair this page with an old cached copy and break.
 
 const KEY = 'fireFitTracker', TOKEN_KEY = 'fireFitToken', GIST_KEY = 'fireFitGist';
@@ -960,7 +960,7 @@ function addRow(x = {}) {
   const adviceEl = row.querySelector('.advice');
   const showAdvice = () => {
     const past = data.workouts.filter(w => w !== editingWo && w.date <= $('woDate').value);
-    const a = name.value.trim() && advise(past, name.value, group.value || groupOf(name.value), planReps(name.value));
+    const a = name.value.trim() && advise(past, name.value);
     adviceEl.hidden = !a;
     if (!a) return;
     const n = a.next, fmtSet = v => setsText(v) ?? ([setsReps(v), v.weight ? `@ ${v.weight} lb` : ''].filter(Boolean).join(' ') || 'no numbers');
@@ -1085,7 +1085,7 @@ function renderExercises() {
       <div class="goalrow"><span>Best <b>${esc(best)} lb</b>${latest === best && pts.length > 1 ? ' 🏆' : ''}</span>
         <span>${pts.length > 1 ? `<b>${since >= 0 ? '+' : ''}${since} lb</b> since ${esc(niceDate(pts[0].date))}` : ''}</span></div>
       ${pts.length > 1 ? '<div class="chart"></div>' : '<div class="empty">Log it again to start a trend line</div>'}
-      ${(a => a ? `<div class="next">🎯 Next time: <b>${esc(setsText(a.next) ?? [setsReps(a.next), a.next.weight ? `@ ${a.next.weight} lb` : ''].filter(Boolean).join(' '))}</b><small>${esc(a.why)}</small></div>` : '')(advise(data.workouts, ex.name, undefined, planReps(ex.name)))}`;
+      ${(a => a ? `<div class="next">🎯 Next time: <b>${esc(setsText(a.next) ?? [setsReps(a.next), a.next.weight ? `@ ${a.next.weight} lb` : ''].filter(Boolean).join(' '))}</b><small>${esc(a.why)}</small></div>` : '')(advise(data.workouts, ex.name))}`;
     card.querySelector('[data-how]').onclick = () => openHow(ex.name);
     el.append(card);
     if (pts.length > 1) card.ontoggle = () => drawChart(card.querySelector('.chart'), { name: ex.name, time: false, unit: 'lb', goal: null }, pts, 'ex' + i);
@@ -1422,8 +1422,6 @@ $('cardioLog').onclick = () => openCardio();
 $('histLog').onclick = () => openWorkout([]);
 
 // ---------- plan: today ----------
-const PLAN_REPS = new Map(Object.values(WEEK_PLAN).flatMap(d => d.items).filter(i => i.kind === 'lift').flatMap(i => [i.name, ...(i.vary ?? [])].map(n => [n.toLowerCase(), i.reps])));
-const planReps = name => PLAN_REPS.get(String(name).trim().toLowerCase()) ?? null;
 const shinNow = () => shinStatus(data.shin, today());
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const dayName = d => DAY_NAMES[new Date(d + 'T12:00').getDay()]; // the calendar day; p.day is the plan's day, which can shift
@@ -1470,10 +1468,11 @@ function swapItem(it, date, to, always) {
   touch(d);
 }
 
-function tryWeight(it, date) {
-  const a = advise(data.workouts.filter(w => w.date < date), it.name, it.group, it.reps);
-  const { benchStart } = data.settings; // never set: the plan's own number
-  return a?.next.weight ?? (it.startWeight && benchStart !== undefined ? benchStart : it.startWeight) ?? null;
+// Numbers for a planned lift: a step up from the last time it was logged. The plan's own only count the first time.
+function numbersFor(it, date) {
+  const n = advise(data.workouts.filter(w => w.date < date), it.name)?.next, { benchStart } = data.settings; // never set: the plan's own number
+  return n ? { ...n, sets: n.sets ?? it.sets, reps: n.reps || it.reps }
+    : { sets: it.sets, reps: it.reps, weight: (it.startWeight && benchStart !== undefined ? benchStart : it.startWeight) ?? null };
 }
 function itemDone(it, date) {
   return it.kind === 'lift' ? data.workouts.some(w => w.date === date && w.exercises.some(x => same(x.name, it.name)))
@@ -1484,7 +1483,7 @@ function setItem(it, date, on) {
     if (on) {
       let w = data.workouts.find(x => x.date === date);
       if (!w) data.workouts.push(w = { id: uid(), date, exercises: [] });
-      w.exercises.push({ name: it.name, group: it.group, sets: it.sets, reps: it.reps, weight: tryWeight(it, date) });
+      w.exercises.push({ name: it.name, group: it.group, ...numbersFor(it, date) });
       w.updated = Date.now();
     } else for (const w of data.workouts.filter(x => x.date === date)) {
       w.exercises = w.exercises.filter(x => !same(x.name, it.name)); w.updated = Date.now();
@@ -1579,8 +1578,8 @@ function renderToday() {
       : p.movedFrom ? `<p class="hint" style="margin:0 0 8px">Moved from ${esc(longDate(p.movedFrom))}. The rest of the plan shifted with it.</p>` : '')
     + (p.circuit ? '<p class="hint" style="margin:0 0 8px">4 rounds at a hard but controlled pace, 90 sec rest between rounds. Check each one off when you finish your rounds.</p>' : '');
   $('todayItems').innerHTML = p.items.length ? p.items.map((it, i) => {
-    const w = it.kind === 'lift' ? tryWeight(it, viewDate) : null;
-    const detail = it.kind === 'cardio' ? esc(it.moves ? circuitText(it) : it.label ?? `${it.minutes} min`) : `${esc(it.label ?? `${it.sets} × ${it.reps}`)}${w ? ` · <em>try ${esc(w)} lb</em>` : ''}`;
+    const n = it.kind === 'lift' ? numbersFor(it, viewDate) : null, own = n && (n.sets !== it.sets || n.reps !== it.reps); // your numbers, not the plan's
+    const detail = it.kind === 'cardio' ? esc(it.moves ? circuitText(it) : it.label ?? `${it.minutes} min`) : `${setsText(n) ? `<em>try ${esc(setsText(n))}</em>` : esc((own ? null : it.label) ?? `${n.sets} × ${n.reps}`)}${n.weight && !setsText(n) ? ` · <em>try ${esc(n.weight)} lb</em>` : ''}`;
     return `<div class="titem"><label class="tcheck"><input type="checkbox" data-i="${i}" aria-label="Done: ${esc(it.name)}" ${itemDone(it, viewDate) ? 'checked' : ''}><span class="tbox" aria-hidden="true"></span></label>
       <button type="button" class="tinfo" data-how="${esc(it.name)}" data-n="${i}"><span><b>${esc(it.name)}</b><small>${detail}${it.swappedFrom ? ` · swapped for ${esc(it.swappedFrom)}` : ''}${it.why ? `<br>${esc(it.why)}` : ''}</small></span><i>${it.moves ? 'Swap / log ›' : it.kind === 'lift' ? 'How to / swap ›' : 'How to ›'}</i></button></div>`;
   }).join('') : extras.length ? '' : `<div class="empty">${p.skipped ? 'Rest day on a 4-day week.' : 'Rest day. Recover and sleep well.'}</div>`;
@@ -1600,7 +1599,7 @@ function renderToday() {
 $('todayLog').onclick = () => {
   const p = planDay(viewDate), existing = data.workouts.find(w => w.date === viewDate);
   const planned = p.items.filter(it => it.kind === 'lift' && !existing?.exercises.some(x => same(x.name, it.name)))
-    .map(it => ({ name: it.name, group: it.group, sets: it.sets, reps: it.reps, weight: tryWeight(it, viewDate) }));
+    .map(it => ({ name: it.name, group: it.group, ...numbersFor(it, viewDate) }));
   const rows = [...(existing?.exercises ?? []), ...planned];
   openWorkout(rows, existing ?? null);
   $('woDate').value = viewDate;

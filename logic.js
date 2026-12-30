@@ -122,7 +122,7 @@ export function suggestSession(workouts, today, n = 4, cardio = []) {
 }
 // A workout row for an exercise, filled in from last time.
 export function nextSets(workouts, name, group, today) {
-  const next = advise(workouts.filter(w => w.date <= today), name, group)?.next;
+  const next = advise(workouts.filter(w => w.date <= today), name)?.next;
   return { name, group, sets: next?.sets ?? 3, reps: next?.reps ?? '', weight: next?.weight ?? null, ...(next?.setList ? { setList: next.setList } : {}) };
 }
 
@@ -252,34 +252,38 @@ export function sinceStart(entries, goal) {
   return { start, latest, diff, better, pct: start.value ? Math.abs(diff) / start.value : null };
 }
 
-// Next-session advice, using the plan's rule: add 5 lb once every rep of every set was done
-// (target = the plan's reps when given, else the reps you logged); otherwise hold the weight.
-// Assisted exercises go the other way: 5 lb less assistance. Bodyweight: add a rep.
-const isInt = r => /^\d+$/.test(String(r ?? '').trim());
-export function advise(workouts, name, group = groupOf(name), targetReps = null) {
+// Next-session advice: a little more than what was logged last time, whatever the plan says.
+// Sets that fell short of your best one catch up first. After that a bit more weight, or one more rep when the smallest
+// jump in weight would be big for the load. Assisted exercises go the other way: less assistance.
+const MORE = { '': 1, sec: 5, min: 1, ft: 10, feet: 10, yd: 5 }, PLENTY = { '': 15, sec: 60, min: 10, ft: 100, feet: 100, yd: 40 }; // PLENTY: enough to take the big jump
+const SMALL = new Set(['sidedelt', 'reardelt', 'midback', 'biceps', 'triceps', 'forearms', 'calves']); // lifts for only these go up 2.5 lb
+const amountOf = r => { const m = String(r ?? '').trim().match(/^(\d+(?:\.\d+)?)\s*(sec|min|ft|feet|yd)?$/i); return m && { n: +m[1], unit: (m[2] ?? '').toLowerCase() }; };
+export function advise(workouts, name) {
   const hist = [...workouts].sort((a, b) => a.date.localeCompare(b.date))
     .flatMap(w => w.exercises.filter(x => norm(x.name) === norm(name)).map(x => ({ ...x, date: w.date })));
   if (!hist.length) return null;
   const last = hist.at(-1), next = { sets: last.sets, reps: last.reps, weight: last.weight };
-  const repsDone = last.setList?.length ? last.setList.map(st => st.reps) : Array(last.sets || 1).fill(last.reps);
-  let why, step = 0;
-  if (!repsDone.every(isInt)) why = last.reps ? 'Match last time and try to beat it' : 'Log reps next time to get advice';
-  else if (!(last.weight > 0)) { next.reps = String(Math.max(...repsDone.map(Number)) + 1); why = 'Add a rep'; }
-  else {
-    const target = isInt(targetReps) ? +targetReps : +last.reps;
-    if (repsDone.every(r => +r >= target)) {
-      step = /assist/i.test(name) ? -Math.min(5, last.weight) : 5;
-      why = step < 0 ? 'Every rep done: use 5 lb less assistance' : 'Every rep done: add 5 lb';
-    } else why = `Missed some reps: stay at ${last.weight} lb until every rep is done`;
-    next.weight = last.weight + step;
-    if (isInt(targetReps)) next.reps = String(targetReps);
+  const sets = (last.setList?.length ? last.setList : [{ reps: last.reps, weight: last.weight }]).map(s => ({ reps: s.reps, weight: s.weight }));
+  const top = Math.max(0, ...sets.map(s => s.weight || 0)), work = sets.filter(s => (s.weight || 0) === top), done = work.map(s => amountOf(s.reps)); // lighter sets are warm-ups
+  if (!done.every(Boolean)) return { last, next: last.setList?.length ? { ...next, setList: sets } : next, why: last.reps ? 'Match last time and try to beat it' : 'Log reps next time to get advice' };
+  const best = Math.max(...done.map(d => d.n)), { unit } = done[0], more = MORE[unit], amount = n => unit ? `${n} ${unit}` : String(n);
+  const main = worked(last.name, last.group)[0], step = main.length && main.every(m => SMALL.has(m)) ? 2.5 : 5, big = step / top > 0.1;
+  let why, change = 0;
+  if (done.some(d => d.n < best)) {
+    work.forEach((s, i) => { s.reps = amount(Math.min(best, done[i].n + more)); });
+    why = `Your best set was ${amount(best)}: bring the others up toward it`;
+  } else if (/assist/i.test(name) && top) {
+    change = -Math.min(5, top); why = `Same as last time with ${-change} lb less assistance`;
+  } else if (top && (!big || best >= PLENTY[unit])) {
+    change = step; why = `${step} lb more than last time`;
+    // a big jump costs reps: how many the heavier weight should allow, from last time's set (Epley)
+    if (big && !unit) { const n = Math.min(best, Math.max(5, Math.floor(30 * (top * (1 + best / 30) / (top + step) - 1)))); work.forEach(s => { s.reps = amount(n); }); why += ', fewer reps'; }
+  } else {
+    work.forEach(s => { s.reps = amount(best + more); });
+    why = `${unit ? amount(more) : '1 rep'} more than last time${top ? `; ${step} lb more would be a big jump` : ''}`;
   }
-  if (last.setList?.length) {
-    const bodyweight = !(last.weight > 0) && repsDone.every(isInt);
-    next.setList = last.setList.map(st => ({ reps: bodyweight ? String(+st.reps + 1) : isInt(targetReps) && last.weight > 0 ? String(targetReps) : st.reps,
-      weight: st.weight != null ? st.weight + step : st.weight }));
-    Object.assign(next, summarizeSets(next.setList));
-  }
+  for (const s of sets) if (s.weight > 0) s.weight = Math.max(0, s.weight + change);
+  Object.assign(next, last.setList?.length ? { setList: sets, ...summarizeSets(sets) } : sets[0]);
   return { last, next, why };
 }
 
