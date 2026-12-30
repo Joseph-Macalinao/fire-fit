@@ -598,3 +598,65 @@ console.log('plan / shin / caffeine tests passed');
   assert.deepEqual(merge(d({ myFoods: saved }), d({ deleted: ['b'] })).myFoods.map(f => f.id), ['a', 'c']); // sync keeps them, even from a copy without any
   console.log('saved food tests passed');
 }
+
+// training splits
+{
+  const { SPLITS, WEEK_PLAN, GROUPS, splitOn, chooseSplit, splitTargets, planSlot, planFor, varyDay, recommend, musclesWorked, MUSCLES, groupOf } = await import('./logic.js');
+  const { howTo } = await import('./technique.js');
+  const base = { planStart: '2026-12-21', days: 5 }, on = (id, from = '2026-12-30') => ({ ...base, splits: [{ id, from }] });
+  const dateAt = n => new Date(Date.UTC(2026, 11, 30 + n, 12)).toISOString().slice(0, 10);
+  assert.equal(splitOn(base, '2027-01-01').id, 'full'); assert.equal(SPLITS.full.week, WEEK_PLAN);
+  assert.equal(splitOn(on('ppl'), '2026-12-29').id, 'full'); assert.equal(splitOn(on('ppl'), '2026-12-30').id, 'ppl'); // days before the switch keep their plan
+  assert.equal(splitOn(on('gone'), '2027-01-01').id, 'full'); // a split this version doesn't know
+  assert.deepEqual(chooseSplit(base, 'ppl', '2026-12-30'), [{ id: 'ppl', from: '2026-12-30' }]);
+  assert.deepEqual(chooseSplit(on('ppl'), 'full', '2026-12-30'), []); // changed back the same day
+  assert.deepEqual(chooseSplit(on('ppl'), 'ul', '2027-01-05'), [{ id: 'ppl', from: '2026-12-30' }, { id: 'ul', from: '2027-01-05' }]);
+  assert.deepEqual(chooseSplit(on('ppl'), 'ppl', '2027-01-05'), [{ id: 'ppl', from: '2026-12-30' }]);
+  // starts on its first day whatever the weekday, and a missed day still waits
+  const at = (date, today, logged, s) => planFor(date, s, null, planSlot(date, today, s, new Set(logged))).title;
+  assert.deepEqual([0, 1, 2].map(n => at(dateAt(n), dateAt(0), [], on('ppl'))), ['Push', 'Pull', 'Legs']);
+  assert.equal(at(dateAt(1), dateAt(1), [], on('ppl')), 'Push'); assert.equal(at('2026-12-29', dateAt(1), [], on('ppl')), at('2026-12-29', dateAt(1), [], base));
+  assert.equal(planFor('2027-01-04', { ...on('ul'), days: 4 }, null, { day: 6, week: 3 }).skipped, true);
+  // shins: running only takes the walk day, never a lifting day
+  assert.equal(planFor('2027-01-04', on('ppl'), { runUnlocked: true }, { day: 2, week: 3 }).title, 'Pull'); assert.equal(planFor('2027-01-04', on('ppl'), { runUnlocked: true }, { day: 2, week: 3 }).items[0].kind, 'lift');
+  assert.equal(planFor('2027-01-04', on('ppl'), { runUnlocked: true }, { day: 4, week: 3 }).items[0].type, 'Run');
+  assert.ok(!planFor('2027-01-04', on('ppl'), { latest: { pain: 3 } }, { day: 3, week: 3 }).items.some(i => i.name === 'Calf raises'));
+  const names = new Set(Object.values(MUSCLES));
+  for (const [id, split] of Object.entries(SPLITS)) {
+    assert.deepEqual(Object.keys(split.week).sort(), ['0', '1', '2', '3', '4', '5', '6'], id);
+    const all = Object.values(split.week).flatMap(d => d.items), keys = all.map(i => i.key);
+    assert.equal(new Set(keys).size, keys.length, `${id}: keys`); assert.ok(keys.every(Boolean), id);
+    for (const i of all.filter(i => i.kind === 'lift')) for (const n of [i.name, ...(i.vary ?? [])]) { assert.ok(groupOf(n), n); assert.ok(howTo(n).fig, n); }
+    for (const g of GROUPS) assert.ok(all.some(i => i.group === g.id || (g.id === 'cardio' && i.kind === 'cardio')), `${id} trains ${g.id}`);
+    if (id === 'full') continue;
+    // six weeks done to plan
+    const s = on(id), ws = [], cs = [], t = splitTargets(id), full = [];
+    for (let n = 0; n < 42; n++) {
+      const date = dateAt(n), logged = new Set([...ws, ...cs].map(x => x.date)), p = varyDay(planFor(date, s, null, planSlot(date, date, s, logged)), date, ws, cs), lifts = p.items.filter(i => i.kind === 'lift');
+      assert.equal(p.day, (n + 1) % 7, `${id} ${date}`);
+      assert.equal(new Set(lifts.map(i => i.name)).size, lifts.length, `${id} ${date}: ${lifts.map(i => i.name)}`);
+      if (p.muscles) {
+        assert.ok(lifts.length >= 4 && lifts.length <= 7, `${id} ${date}: ${lifts.length} lifts`);
+        // every lift is the day's own or its listed stand-in, so leg day always has its squat and hinge
+        for (const i of lifts.filter(i => i.key !== 'focus')) { const own = split.week[p.day].items.find(x => x.key === i.key); assert.ok([own.name, ...own.vary].includes(i.name), `${id} ${date}: ${i.name}`); }
+        const extra = lifts.find(i => i.key === 'focus');
+        if (extra) assert.ok(musclesWorked([extra]).main.some(m => p.muscles.some(k => MUSCLES[k] === m)), `${id} ${p.title}: ${extra.name}`);
+      }
+      for (const i of lifts) assert.ok(i.sets && i.reps && groupOf(i.name), i.name);
+      if (lifts.length) ws.push({ date, exercises: lifts });
+      for (const i of p.items.filter(i => i.kind === 'cardio' && !i.optional)) cs.push({ date, type: i.type, seconds: i.minutes * 60, moves: i.moves, rounds: i.rounds });
+      if (n >= 7) full.push(lifts.length);
+    }
+    for (const g of GROUPS) assert.ok(t[g.id] >= 1 && t[g.id] <= 6, `${id} ${g.id}`);
+  }
+  { // squatted hard yesterday: leg day keeps the squat, with fewer sets
+    const legs = varyDay(planFor('2027-01-04', on('ppl'), null, { day: 3, week: 3 }), '2027-01-04', [{ date: '2027-01-03', exercises: [{ name: 'Leg extension', group: 'legs', sets: 8 }] }], []).items;
+    assert.equal(legs[0].name, 'Back squat'); assert.equal(legs[0].sets, 2); assert.match(legs[0].why, /fewer sets/); assert.equal(legs[1].sets, 4);
+  }
+  assert.deepEqual(splitTargets('full'), {}); assert.equal(splitTargets('bro').legs, 1); assert.equal(splitTargets('ul').push, 2);
+  assert.equal(recommend([], '2026-12-30', [], splitTargets('bro')).find(g => g.id === 'legs').target, 1); assert.equal(recommend([], '2026-12-30').find(g => g.id === 'legs').target, 3);
+  // no push lifts on pull day, and so on
+  const groups = (id, day) => new Set(SPLITS[id].week[day].items.map(i => i.group));
+  assert.ok(!groups('ppl', 1).has('pull') && !groups('ppl', 2).has('push') && !groups('ppl', 3).has('push') && !groups('ul', 2).has('pull'));
+  console.log('split tests passed');
+}

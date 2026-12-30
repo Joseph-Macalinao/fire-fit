@@ -314,6 +314,12 @@
   #woCardioRows { display:flex; flex-direction:column; gap:8px; margin-bottom:8px; }
   .crow { display:grid; grid-template-columns:minmax(0,1fr) 96px 34px; gap:8px; align-items:end; background:var(--card2); border-radius:10px; padding:10px; }
   .crow input, .crow select { background:var(--card); padding:9px 10px; } .crow .x { padding:9px 6px; font-size:1.1rem; }
+  .today .start-head { flex-wrap:nowrap; } .today .start-head > :first-child { min-width:0; } .today .start-head .wo-btns { flex:none; }
+  #splitDlg { padding-bottom:0; } #splitDlg .dlg-actions { position:sticky; bottom:0; background:var(--card); padding:10px 0 14px; }
+  #splitList { display:flex; flex-direction:column; gap:8px; }
+  #splitForm .splitopt { position:relative; display:block; border:1px solid var(--line); background:var(--card2); border-radius:10px; padding:11px 13px; cursor:pointer; font-size:.84rem; font-weight:400; letter-spacing:0; color:var(--muted); }
+  .splitopt input { position:absolute; opacity:0; width:1px !important; } .splitopt b { display:block; color:var(--text); font-size:.98rem; } .splitopt small { display:block; margin-top:4px; font-size:.78rem; color:var(--text); }
+  .splitopt:has(input:checked) { border-color:var(--fire); box-shadow:0 0 0 1px var(--fire) inset; } .splitopt:has(input:focus-visible) { outline:2px solid var(--hot); outline-offset:2px; }
   .row-tools, .setlist { grid-column:1/-1; }
   .row-tools { display:flex; justify-content:flex-end; margin-top:-2px; }
   .sets-lines { display:flex; flex-direction:column; gap:6px; margin-bottom:8px; }
@@ -367,7 +373,7 @@
   <section class="panel today">
     <div class="start-head">
       <div><div class="eyebrow" id="todayEyebrow"></div><h2 id="todayTitle"></h2></div>
-      <button class="mini" id="planBtn">Plan</button>
+      <div class="wo-btns"><button class="mini" id="splitBtn">Split</button><button class="mini" id="planBtn">Plan</button></div>
     </div>
     <div class="daystrip" id="dayStrip"></div>
     <div id="todayAlerts"></div>
@@ -519,6 +525,15 @@
   <div class="dlg-actions"><button type="button" class="btn" data-close>Close</button></div>
 </dialog>
 
+<dialog id="splitDlg" class="wide">
+  <h3>Training split</h3>
+  <form id="splitForm">
+    <div id="splitList"></div>
+    <p class="hint" id="splitHint" aria-live="polite"></p>
+    <div class="dlg-actions"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary">Use this split</button></div>
+  </form>
+</dialog>
+
 <dialog id="planDlg">
   <h3>Plan &amp; body settings</h3>
   <form id="planForm">
@@ -531,7 +546,7 @@
         <label>Usual steps a day <input id="pSteps" type="number" inputmode="numeric" min="0" max="60000" step="1" placeholder="5000"></label></div>
       <p class="hint">Steps: leave out work and workouts, they're counted separately.</p></fieldset>
     <label>Plan start (week 1 Monday) <input id="pStart" type="date" required></label>
-    <fieldset><legend>Days per week</legend><div class="chips"><label class="chip"><input type="radio" name="pDays" value="4"><span>4 days (skip the easy cardio day)</span></label>
+    <fieldset id="pDaysSet"><legend>Days per week</legend><div class="chips"><label class="chip"><input type="radio" name="pDays" value="4"><span id="pDays4"></span></label>
       <label class="chip"><input type="radio" name="pDays" value="5"><span>5 days</span></label></div></fieldset>
     <div class="checks" style="grid-template-columns:1fr"><label><input type="checkbox" id="pSled"> My gym has a sled</label></div>
     <label>Usual bedtime <input id="pBed" type="time" required></label>
@@ -678,11 +693,11 @@
 </dialog>
 
 <script type="module">
-import { parseValue, formatValue, progress, trend, merge, GROUPS, groupOf, weekStart, MUSCLE_GROUPS, musclesWorked, exercisesFor, nextSets, energyBalance, ownFood, withOwn, buildCircuit, swapMove, circuitText, recommend, suggestSession, parseDuration, pace, cardioWeeks, exerciseSeries, sinceStart, advise, outlook, summarizeSets, setsText, WEEK_PLAN, planFor, shinStatus, caffeineCheck, PROTEIN, periodStats, planSlot, varyDay, muscleStatus, MUSCLES, parseFood, fromUSDA, fromOFF, pickPortion, portionMacros, foodTotals } from './logic.js?v=20';
+import { parseValue, formatValue, progress, trend, merge, GROUPS, groupOf, weekStart, MUSCLE_GROUPS, musclesWorked, exercisesFor, nextSets, energyBalance, ownFood, withOwn, buildCircuit, swapMove, circuitText, recommend, suggestSession, parseDuration, pace, cardioWeeks, exerciseSeries, sinceStart, advise, outlook, summarizeSets, setsText, WEEK_PLAN, planFor, shinStatus, caffeineCheck, PROTEIN, periodStats, planSlot, varyDay, SPLITS, splitOn, chooseSplit, splitTargets, muscleStatus, MUSCLES, parseFood, fromUSDA, fromOFF, pickPortion, portionMacros, foodTotals } from './logic.js?v=21';
 import { estimateKcal, exerciseKcal, moveOf, restKcal, movingKcal, DAILY_STEPS, parseHeight, entryOf, toField, toSaved, fitReps } from './calories.js?v=10';
 import { EXERCISES, closestExercise, suggestExercises } from './exercises.js?v=1';
 import { parseFoods, buildIndex, searchFoods, findFoods } from './foodsearch.js?v=1';
-import { howTo, figureSVG, alternatives, vitruvianSVG } from './technique.js?v=17';
+import { howTo, figureSVG, alternatives, vitruvianSVG } from './technique.js?v=18';
 // Raise a file's v= number when it changes, or browsers may pair this page with an old cached copy and break.
 
 const KEY = 'fireFitTracker', TOKEN_KEY = 'fireFitToken', GIST_KEY = 'fireFitGist';
@@ -867,15 +882,15 @@ const cardioKcal = c => c.calories ?? estimateKcal({ cardio: [c] }, weightOn(c.d
 const kcalText = c => c.calories ? `${c.calories} kcal` : cardioKcal(c) ? `~${cardioKcal(c)} kcal est.` : '';
 
 function renderWeek() {
-  const t = today(), recs = recommend(data.workouts, t, data.cardio);
+  const t = today(), split = splitOn(data.settings, t).id, recs = recommend(data.workouts, t, data.cardio, splitTargets(split, data.settings.days));
   const focus = recs.filter(r => r.ratio < 1).slice(0, 3);
   $('weekTitle').textContent = focus.length ? 'Next up: ' + focus.map(r => r.label).join(' · ') : 'Weekly volume done';
   $('weekSub').textContent = focus.length ? 'Furthest behind this week' + (recs.some(r => r.recent) ? ', resting what you trained in the last day' : '') + '.'
     : 'Every group hit its target. Recover, or do light conditioning.';
-  $('startSuggested').hidden = !focus.length;
+  $('startSuggested').hidden = !focus.length || split !== 'full'; // it mixes areas, which a split is there to avoid
   $('groups').innerHTML = GROUPS.map(g => {
     const r = recs.find(x => x.id === g.id), isFocus = focus.includes(r);
-    return `<div class="grp ${isFocus ? 'focus' : ''}"><div class="grp-top"><span>${esc(g.label)}</span><span>${r.done}/${g.target} ${g.id === 'cardio' ? 'sessions' : g.target === 1 ? 'workout' : 'workouts'}</span></div>
+    return `<div class="grp ${isFocus ? 'focus' : ''}"><div class="grp-top"><span>${esc(g.label)}</span><span>${r.done}/${r.target} ${g.id === 'cardio' ? 'sessions' : r.target === 1 ? 'workout' : 'workouts'}</span></div>
       <div class="bar ${r.ratio >= 1 ? 'done' : ''}"><div style="width:${Math.min(1, r.ratio) * 100}%"></div></div>
       <div class="tag">${isFocus ? (g.id === 'cardio' ? 'Focus next · log cardio' : 'Focus next') : r.ratio >= 1 ? '✓ Done for the week' : r.recent ? 'Trained recently · let it recover' : '&nbsp;'}</div></div>`;
   }).join('');
@@ -1638,7 +1653,8 @@ function renderStats() {
 
 function renderToday() {
   const st = data.settings, shin = shinNow(), p = planDay(viewDate), isToday = viewDate === today(), extras = offPlan(viewDate, p);
-  $('todayEyebrow').textContent = `Week ${p.week}${p.week > 4 ? ' (plan written for weeks 1–4)' : ''} · ${isToday ? 'Today, ' : ''}${dayName(viewDate)}`;
+  const split = splitOn(st, viewDate).id;
+  $('todayEyebrow').textContent = `${split === 'full' ? '' : `${SPLITS[split].name} · `}Week ${p.week}${p.week > 4 ? ' (plan written for weeks 1–4)' : ''} · ${isToday ? 'Today, ' : ''}${dayName(viewDate)}`;
   $('todayTitle').textContent = p.title;
   $('dayStrip').innerHTML = Array.from({ length: 7 }, (_, i) => {
     const d = shiftDate(today(), i - 3), dp = planDay(d), req = dp.items.filter(it => !it.optional);
@@ -1933,6 +1949,8 @@ $('planBtn').onclick = () => {
   const st = data.settings;
   $('pStart').value = st.planStart; $('pBed').value = st.bedtime; $('pSled').checked = !!st.sled;
   $('planForm').querySelectorAll('input[name=pDays]').forEach(r => r.checked = +r.value === st.days);
+  const extra = Object.values(SPLITS[splitOn(st, splitStart()).id].week).find(d => d.fiveDayOnly); // some splits have no day to skip
+  $('pDaysSet').hidden = !extra; $('pDays4').textContent = extra ? `4 days (skip the ${extra.title.toLowerCase()} day)` : '';
   $('planForm').querySelectorAll('[data-h]').forEach(c => c.checked = !!st.health?.[c.dataset.h]);
   const b = bodyInfo(), inches = b.cm && Math.round(b.cm / 2.54);
   $('pHeight').value = inches ? `${Math.floor(inches / 12)}'${inches % 12}"` : ''; $('pBorn').value = b.born ?? ''; $('pSex').value = b.sex ?? ''; $('pFat').value = b.fat ?? ''; $('pJob').value = b.job ?? ''; $('pSteps').value = b.steps ?? '';
@@ -1950,6 +1968,32 @@ $('planForm').onsubmit = ev => {
   data.settings = { ...data.settings, planStart: weekStart($('pStart').value), bedtime: $('pBed').value, sled: $('pSled').checked,
     days: +($('planForm').querySelector('input[name=pDays]:checked')?.value ?? 5), health, body, benchStart, protein, updated: Date.now() };
   $('planDlg').close(); save();
+};
+
+// ---------- training split ----------
+// Starts today, or tomorrow if something is already logged today.
+const splitStart = () => [...data.workouts, ...data.cardio].some(x => x.date === today()) ? shiftDate(today(), 1) : today();
+function splitHint() {
+  const id = $('splitForm').querySelector('input:checked').value, from = splitStart(), now = splitOn(data.settings, from).id;
+  const plan = SPLITS[id].week[planSlot(from, today(), { ...data.settings, splits: chooseSplit(data.settings, id, from) }, new Set([...data.workouts, ...data.cardio].map(x => x.date))).day];
+  $('splitHint').textContent = id === now ? 'This is your split now.' : `Starts ${from === today() ? 'today' : 'tomorrow'} with ${plan.title}${from === today() ? '' : ', since you already logged something today'}. Your logged workouts and past days stay as they are.`;
+}
+$('splitBtn').onclick = () => {
+  const now = splitOn(data.settings, splitStart()).id;
+  $('splitList').innerHTML = Object.entries(SPLITS).map(([id, s]) => `<label class="splitopt"><input type="radio" name="split" value="${id}" ${id === now ? 'checked' : ''}><b>${esc(s.name)}</b>${esc(s.about)}
+    <small>${[1, 2, 3, 4, 5, 6, 0].map(d => esc(s.week[d].rest ? 'Rest' : s.week[d].title)).join(' › ')}</small></label>`).join('');
+  splitHint(); $('splitDlg').showModal();
+};
+$('splitForm').onchange = splitHint;
+$('splitForm').onsubmit = ev => {
+  ev.preventDefault();
+  const id = $('splitForm').querySelector('input:checked').value, from = splitStart();
+  if (id !== splitOn(data.settings, from).id) {
+    data.settings = { ...data.settings, splits: chooseSplit(data.settings, id, from), updated: Date.now() };
+    for (const d of data.daily) if (d.date >= from && d.swaps?.focus) { delete d.swaps.focus; d.updated = Date.now(); } // the old split's extra may not suit the new day
+    viewDate = from;
+  }
+  $('splitDlg').close(); save();
 };
 
 // One-time: bring in the plan's benchmarks and 12-week targets, then confirm starting numbers.

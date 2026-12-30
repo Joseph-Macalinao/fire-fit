@@ -93,7 +93,7 @@ export const weekStart = dateStr => shift(dateStr, -((new Date(dateStr + 'T12:00
 
 // Groups ranked by what needs work: lowest share of weekly target first,
 // pushed back if trained today or yesterday so it can recover.
-export function recommend(workouts, today, cardio = []) {
+export function recommend(workouts, today, cardio = [], targets = {}) {
   workouts = workouts.concat(cardio.map(c => ({ date: c.date, exercises: [{ group: 'cardio', sets: 1 }] })));
   const start = weekStart(today), yesterday = shift(today, -1);
   const done = {}, recent = {};
@@ -103,8 +103,8 @@ export function recommend(workouts, today, cardio = []) {
     if (w.date >= yesterday && w.date <= today) recent[g] = true;
   }
   return GROUPS.map(g => {
-    const d = done[g.id] || 0, ratio = d / g.target;
-    return { ...g, done: d, ratio, recent: !!recent[g.id], score: ratio + (recent[g.id] ? 0.5 : 0) };
+    const d = done[g.id] || 0, target = targets[g.id] ?? g.target, ratio = d / target;
+    return { ...g, target, done: d, ratio, recent: !!recent[g.id], score: ratio + (recent[g.id] ? 0.5 : 0) };
   }).sort((a, b) => a.score - b.score);
 }
 
@@ -332,6 +332,67 @@ export const WEEK_PLAN = {
   6: { title: 'Hard cardio', hard: true, items: [C('hard', 'Bike or rower intervals', 'Bike', 'Intervals', 24, { hard: true })] },
   0: { title: 'Rest', rest: true, items: [] },
 };
+
+// ---------- other splits ----------
+// Same shape as WEEK_PLAN: 1-6 then 0, the plan's Monday to Sunday. `muscles` keeps the extra exercise on that day's area.
+const V = (name, sets, reps, vary = [], extra = {}) => L('', name, groupOf(name), sets, reps, { vary, ...extra });
+const AREAS = { push: 'chest upperchest frontdelt sidedelt triceps', pull: 'lats midback reardelt biceps', legs: 'quads hamstrings glutes calves abs obliques lowerback',
+  front: 'quads chest upperchest frontdelt sidedelt biceps abs obliques', back: 'hamstrings glutes calves lats midback reardelt lowerback triceps',
+  chest: 'chest upperchest', upperback: 'lats midback reardelt lowerback', shoulders: 'frontdelt sidedelt reardelt', arms: 'biceps triceps abs obliques', shouldersarms: 'frontdelt sidedelt reardelt biceps triceps' };
+AREAS.upper = `${AREAS.push} ${AREAS.pull}`; AREAS.chestback = `${AREAS.chest} lats midback`;
+const STEADY = C('', 'Bike or rower', 'Bike', 'Steady', 15, { label: 'After lifting: 15 min steady, breathing hard but in control' });
+const HARD = C('', 'Bike or rower intervals', 'Bike', 'Intervals', 12, { hard: true, label: 'After lifting: 1 min hard, 1 min easy × 6 rounds' });
+const lifting = (title, area, lifts, finish = STEADY) => ({ title, muscles: AREAS[area].split(' '), items: [...lifts, finish] });
+const BENCH = V('Bench press', 4, '8', ['DB bench press', 'Incline bench press'], { startWeight: 185 }), CALVES = V('Calf raises', 3, '15'), LATERAL = V('Lateral raises', 3, '12');
+const PUSH_A = [BENCH, V('Overhead press', 4, '8', ['DB shoulder press', 'Landmine press', 'Push press']), V('Incline DB press', 3, '10', ['Dips']), LATERAL, V('Tricep pushdown', 3, '12', ['Skull crushers'])];
+const PUSH_B = [V('Overhead press', 4, '8', ['DB shoulder press', 'Landmine press', 'Push press']), V('Incline bench press', 4, '8', ['DB bench press', 'Incline DB press']), V('Dips', 3, '8', ['Push-ups', 'Weighted push-ups']), LATERAL, V('Skull crushers', 3, '10', ['Tricep pushdown'])];
+const PULL_A = [V('Assisted pull-up', 4, '6', ['Lat pulldown', 'Chin-ups']), V('Barbell row', 4, '8', ['DB row', 'Seated cable row']), V('Face pulls', 3, '12', ['Rear delt fly']), V('Bicep curls', 3, '10', ['Hammer curls']), V('Farmer carry', 3, '60 ft', ['Front rack carry'])];
+const PULL_B = [V('Row', 4, '10', ['Seated cable row', 'DB row']), V('Lat pulldown', 4, '10', ['Assisted pull-up', 'Inverted row']), V('Rear delt fly', 3, '12', ['Face pulls']), V('Hammer curls', 3, '10', ['Bicep curls']), V('Suitcase carry', 3, '60 ft', ['Sandbag carry'])];
+const LEGS_A = [V('Back squat', 4, '8', ['Leg press', 'Goblet squat']), V('Romanian deadlift', 4, '8', ['Hip thrust', 'Single-leg RDL']), V('Walking lunges', 3, '10', ['Bulgarian split squat']), V('Hamstring curl', 3, '12', ['Glute bridge']), CALVES, V('Hanging knee raise', 3, '12', ['Cable crunch'])];
+const LEGS_B = [V('Trap bar deadlift', 4, '6', ['Deadlift', 'Hip thrust']), V('Front squat', 4, '8', ['Leg press', 'Goblet squat']), V('Weighted step-ups', 3, '10', ['Reverse lunges']), V('Leg extension', 3, '12'), CALVES, V('Plank', 3, '60 sec', ['Side plank', 'Dead bug'])];
+const UPPER_A = [BENCH, V('Barbell row', 4, '8', ['DB row', 'Seated cable row']), V('Overhead press', 3, '8', ['DB shoulder press', 'Landmine press']), V('Assisted pull-up', 3, '6', ['Lat pulldown', 'Chin-ups']), V('Bicep curls', 3, '10', ['Hammer curls']), V('Tricep pushdown', 3, '12', ['Skull crushers'])];
+const UPPER_B = [V('Incline bench press', 4, '8', ['Incline DB press', 'DB bench press']), V('Lat pulldown', 4, '10', ['Assisted pull-up', 'Inverted row']), V('DB shoulder press', 3, '10', ['Landmine press', 'Push press']), V('Seated cable row', 3, '10', ['Row', 'DB row']), LATERAL, V('Farmer carry', 3, '60 ft', ['Suitcase carry'])];
+const WALK = WEEK_PLAN[4], REST = WEEK_PLAN[0], CARDIO = { ...WEEK_PLAN[6], fiveDayOnly: true };
+const weekOf = (id, days) => Object.fromEntries(days.map((d, i) => { // keys are per split and day, so a swap on one never lands on another
+  const day = (i + 1) % 7;
+  return [day, d.muscles ? { ...d, items: d.items.map((it, n) => ({ ...it, key: `${id}${day}-${n}` })) } : d];
+}));
+export const SPLITS = {
+  full: { name: 'Full body', about: 'Everything, a few times a week, plus a firefighter circuit. The best fit for CPAT training.', week: WEEK_PLAN },
+  ul: { name: 'Upper / lower', about: '4 lifting days: each half of the body twice a week.', week: weekOf('ul', [lifting('Upper A', 'upper', UPPER_A), lifting('Lower A', 'legs', LEGS_A), WALK, lifting('Upper B', 'upper', UPPER_B, HARD), lifting('Lower B', 'legs', LEGS_B), CARDIO, REST]) },
+  ppl: { name: 'Push / pull / legs', about: '3 lifting days, then a firefighter circuit and hard cardio.', week: weekOf('ppl', [lifting('Push', 'push', PUSH_A), lifting('Pull', 'pull', PULL_A), lifting('Legs', 'legs', LEGS_A), WALK, WEEK_PLAN[5], CARDIO, REST]) },
+  ppl6: { name: 'Push / pull / legs ×2', about: '6 lifting days, each area twice a week. A lot of training: best if you already lift often.', week: weekOf('ppl6', [lifting('Push A', 'push', PUSH_A), lifting('Pull A', 'pull', PULL_A, HARD), lifting('Legs A', 'legs', LEGS_A), lifting('Push B', 'push', PUSH_B), lifting('Pull B', 'pull', PULL_B, HARD), lifting('Legs B', 'legs', LEGS_B), REST]) },
+  pplul: { name: 'PPL + upper / lower', about: '5 lifting days: push, pull, legs, then upper and lower.', week: weekOf('pplul', [lifting('Push', 'push', PUSH_A), lifting('Pull', 'pull', PULL_A, HARD), lifting('Legs', 'legs', LEGS_A), WALK, lifting('Upper', 'upper', UPPER_B, HARD), lifting('Lower', 'legs', LEGS_B), REST]) },
+  fb: { name: 'Front / back', about: '4 lifting days: quads, chest, front shoulders and biceps, then hamstrings, glutes, back and triceps.', week: weekOf('fb', [
+    lifting('Front A', 'front', [V('Back squat', 4, '8', ['Leg press', 'Goblet squat']), BENCH, V('DB shoulder press', 3, '10', ['Landmine press']), V('Leg extension', 3, '12'), V('Bicep curls', 3, '10'), V('Hanging knee raise', 3, '12', ['Cable crunch'])]),
+    lifting('Back A', 'back', [V('Romanian deadlift', 4, '8', ['Hip thrust', 'Single-leg RDL']), V('Barbell row', 4, '8', ['DB row']), V('Assisted pull-up', 3, '6', ['Lat pulldown', 'Chin-ups']), V('Hamstring curl', 3, '12'), V('Tricep pushdown', 3, '12'), V('Farmer carry', 3, '60 ft', ['Suitcase carry'])]), WALK,
+    lifting('Front B', 'front', [V('Front squat', 4, '8', ['Bulgarian split squat']), V('Incline DB press', 4, '10', ['Incline bench press']), V('Overhead press', 3, '8', ['Push press']), V('Reverse lunges', 3, '10', ['Weighted step-ups']), V('Hammer curls', 3, '10'), V('Plank', 3, '60 sec', ['Side plank', 'Dead bug'])], HARD),
+    lifting('Back B', 'back', [V('Trap bar deadlift', 4, '6', ['Deadlift']), V('Lat pulldown', 4, '10', ['Inverted row']), V('Seated cable row', 3, '10', ['Row']), V('Rear delt fly', 3, '12', ['Face pulls']), V('Skull crushers', 3, '10'), CALVES]), CARDIO, REST]) },
+  bro: { name: 'One area a day', about: '5 lifting days: chest, back, legs, shoulders, then arms and core. Also called a bro split.', week: weekOf('bro', [
+    lifting('Chest', 'chest', [BENCH, V('Incline DB press', 4, '10'), V('Dips', 3, '8'), V('Push-ups', 3, '15', ['Weighted push-ups'])]),
+    lifting('Back', 'upperback', [V('Deadlift', 3, '5', ['Trap bar deadlift']), V('Assisted pull-up', 4, '6', ['Lat pulldown', 'Chin-ups']), V('Barbell row', 4, '8', ['DB row', 'Seated cable row']), V('Back extension', 3, '12'), V('Farmer carry', 3, '60 ft', ['Front rack carry'])], HARD),
+    lifting('Legs', 'legs', LEGS_A), lifting('Shoulders', 'shoulders', [V('Overhead press', 4, '8', ['Push press']), V('DB shoulder press', 3, '10', ['Landmine press']), LATERAL, V('Rear delt fly', 3, '12', ['Face pulls']), V('Suitcase carry', 3, '60 ft', ['Overhead carry'])], HARD),
+    lifting('Arms and core', 'arms', [V('Bicep curls', 3, '10'), V('Skull crushers', 3, '10'), V('Hammer curls', 3, '10'), V('Tricep pushdown', 3, '12'), V('Cable crunch', 3, '12', ['Hanging knee raise']), V('Side plank', 3, '45 sec')]), WALK, REST]) },
+  arnold: { name: 'Arnold split', about: '6 lifting days: chest and back, shoulders and arms, legs, twice a week. A lot of training.', week: weekOf('arnold', [1, 2].flatMap(n => [
+    lifting(`Chest and back ${'AB'[n - 1]}`, 'chestback', [BENCH, V('Barbell row', 4, '8', ['DB row', 'Seated cable row']), V('Incline DB press', 3, '10', ['Dips']), V('Lat pulldown', 3, '10', ['Assisted pull-up', 'Chin-ups'])]),
+    lifting(`Shoulders and arms ${'AB'[n - 1]}`, 'shouldersarms', [V('Overhead press', 4, '8', ['DB shoulder press', 'Push press']), LATERAL, V('Rear delt fly', 3, '12', ['Face pulls']), V('Bicep curls', 3, '10', ['Hammer curls']), V('Tricep pushdown', 3, '12', ['Skull crushers']), V('Farmer carry', 3, '60 ft', ['Suitcase carry'])], HARD),
+    lifting(`Legs ${'AB'[n - 1]}`, 'legs', n === 1 ? LEGS_A : LEGS_B)]).concat(REST)) },
+};
+// settings.splits = [{ id, from }], oldest first. Each split starts on its first day at `from`; days before it keep the split they had.
+export function splitOn(settings, date) {
+  const s = (settings.splits ?? []).filter(x => SPLITS[x.id] && x.from <= date).at(-1);
+  return s ?? { id: 'full', from: '' };
+}
+export function chooseSplit(settings, id, from) {
+  const kept = (settings.splits ?? []).filter(s => s.from < from);
+  return (kept.at(-1)?.id ?? 'full') === id ? kept : [...kept, { id, from }]; // changing your mind the same day leaves no trace
+}
+// Weekly targets that a split can actually reach: how many of its days train each area. Full body keeps GROUPS' own.
+export function splitTargets(id, days = 5) {
+  if (id === 'full' || !SPLITS[id]) return {};
+  const week = Object.values(SPLITS[id].week).filter(d => !(d.fiveDayOnly && days === 4)).map(d => d.items.filter(i => !i.optional));
+  return Object.fromEntries(GROUPS.map(g => [g.id, Math.min(g.id === 'cardio' ? 3 : 7, Math.max(1, week.filter(items => items.some(i => i.group === g.id || (g.id === 'cardio' && i.kind === 'cardio'))).length))]));
+}
 export const planWeek = (dateStr, planStart) => Math.max(1, Math.floor((Date.parse(dateStr) - Date.parse(planStart)) / (7 * 864e5)) + 1);
 
 const weekday = dateStr => new Date(dateStr + 'T12:00').getDay();
@@ -339,10 +400,11 @@ const weekday = dateStr => new Date(dateStr + 'T12:00').getDay();
 // Rest days always pass, today and later are assumed to get done, and dates before SHIFT_FROM keep the calendar plan.
 const SHIFT_FROM = '2026-12-28';
 export function planSlot(date, today, settings, logged) {
-  const start = settings.planStart > SHIFT_FROM ? settings.planStart : SHIFT_FROM;
+  const { id, from } = splitOn(settings, date), plan = SPLITS[id].week;
+  const start = [settings.planStart, SHIFT_FROM, from].sort().at(-1);
   if (date < start) return { day: weekday(date), week: planWeek(date, settings.planStart), movedFrom: null, missed: false };
   const dayAt = n => (n + 1) % 7; // the plan's week starts on Monday
-  const missedOn = (d, n) => d < today && !logged.has(d) && !WEEK_PLAN[dayAt(n)].rest && !(WEEK_PLAN[dayAt(n)].fiveDayOnly && settings.days === 4);
+  const missedOn = (d, n) => d < today && !logged.has(d) && !plan[dayAt(n)].rest && !(plan[dayAt(n)].fiveDayOnly && settings.days === 4);
   let n = 0, movedFrom = null;
   for (let d = start; d < date; d = shift(d, 1)) {
     if (missedOn(d, n)) movedFrom ??= d; else { n++; movedFrom = null; }
@@ -352,12 +414,13 @@ export function planSlot(date, today, settings, logged) {
 
 // The plan for a date, adjusted for 4/5-day weeks, the week number and what the shins allow.
 export function planFor(dateStr, settings, shin, { day, week } = { day: weekday(dateStr), week: planWeek(dateStr, settings.planStart) }) {
-  const base = WEEK_PLAN[day];
+  const { id: split } = splitOn(settings, dateStr), base = SPLITS[split].week[day];
   const p = { day, week, ...base, items: base.items.map(i => ({ ...i })) };
   if (base.fiveDayOnly && settings.days === 4) return { ...p, title: 'Rest (4-day week)', rest: true, skipped: true, items: [] };
   if (base.hard) { const rounds = Math.min(12, 8 + week - 1); Object.assign(p.items[0], { rounds, minutes: rounds * 3, label: `1 min hard, 2 min easy × ${rounds} rounds` }); }
-  // twice-a-week run intervals in place of easy cardio once running unlocks (Tue + Thu)
-  if (shin?.runUnlocked && (day === 2 || day === 4) && !(day === 2 && settings.days === 4))
+  if (split !== 'full' && shin?.latest?.pain > 0) p.items = p.items.filter(i => i.name !== 'Calf raises');
+  // run intervals in place of easy cardio once running unlocks (full body: Tue + Thu; other splits: the walk day)
+  if (shin?.runUnlocked && (split === 'full' ? day === 2 || day === 4 : base === WALK) && !(day === 2 && settings.days === 4))
     p.items = [C(day === 2 ? 'run2' : 'run4', 'Jog / walk intervals', 'Run', 'Intervals', 24, { label: '1 min jog, 2 min walk × 8 rounds' })];
   if (base.circuit) {
     const swap = !settings.sled || (shin?.latest?.pain > 0);
@@ -388,15 +451,19 @@ export function varyDay(p, date, workouts, cardio, { avoid = [], taken = [], shi
   const choose = (it, name, extra) => { used.add(norm(name)); mains(name).forEach(m => covered.add(m));
     return name === it.name ? { ...it, ...extra } : { ...it, name, group: groupOf(name) ?? it.group, reps: fitReps(name, it.group, it.reps), startWeight: undefined, ...extra }; };
   const focus = (it, why) => {
-    const ms = Object.keys(FOCUS).filter(m => status[m].status !== 'rest' && !covered.has(m) && !(m === 'calves' && shinPain) && FOCUS[m].some(free))
+    const ms = Object.keys(FOCUS).filter(m => (!p.muscles || p.muscles.includes(m)) && status[m].status !== 'rest' && !covered.has(m) && !(m === 'calves' && shinPain) && FOCUS[m].some(free))
       .sort((a, b) => status[a].sets - status[b].sets).slice(0, 3); // three least worked, then whichever exercise is most overdue
     const name = oldest(ms.map(m => oldest(FOCUS[m].filter(free)))), m = ms.find(m => FOCUS[m].includes(name));
     return m && choose(it, name, { sets: 3, reps: '12', label: undefined, why: why ?? `Extra for ${MUSCLES[m].toLowerCase()}: not worked much lately` });
   };
+  // a split puts a week's sets for an area into a day or two on purpose, so there only a hard session the day before counts
+  const needsRest = m => p.muscles ? status[m].recent >= 6 : status[m].status === 'rest';
   const planned = p.items.map(it => {
     if (it.kind !== 'lift') return it;
-    const pool = [it.name, ...(it.vary ?? [])].filter(free), rested = pool.filter(n => !mains(n).some(m => status[m].status === 'rest'));
+    const pool = [it.name, ...(it.vary ?? [])].filter(free), rested = pool.filter(n => !mains(n).some(needsRest));
     if (rested.length) return choose(it, rested[0] === it.name && !(lastDone[norm(it.name)] >= shift(date, -10)) ? it.name : oldest(rested.length > 1 ? rested.filter(n => n !== it.name) : rested));
+    // a split day keeps its own lifts and does less of them: leg day without squats isn't leg day
+    if (p.muscles && pool.length) return choose(it, pool[0], { sets: Math.min(2, it.sets), why: 'Worked hard yesterday, so fewer sets today' });
     return { ...it, blocked: true };
   });
   // extras go last so they fill whatever the main lifts leave uncovered
