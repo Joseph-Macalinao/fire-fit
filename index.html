@@ -52,7 +52,6 @@
   .bench strong small { font-size:1rem; color:var(--muted); font-weight:500; margin-left:4px; }
   .bench .bar { height:5px; display:block; margin-bottom:5px; } .bench .bar > i { display:block; height:100%; background:var(--fire); border-radius:3px; } .bench .bar.done > i { background:var(--good); }
   .bench .met { color:var(--good); }
-  .bench-all { display:none; }
 
   .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(290px,1fr)); gap:14px; }
   .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px 16px 12px; display:flex; flex-direction:column; transition:border-color .15s; }
@@ -326,8 +325,6 @@
     header { padding:16px 14px 6px; } .sub { display:none; }
     .ready .panel { padding:16px; } .ready-pct { font-size:3.75rem; }
     .bench { grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px 20px; }
-    .bench button:nth-child(n+5) { display:none; }
-    .bench-all.on { display:flex; justify-content:space-between; width:100%; margin-top:16px; padding:12px 0 0; border:0; border-top:1px solid var(--line); background:none; text-align:left; }
     .today-foot .btn { flex:1 1 40%; padding:12px; }
     .tabs { position:fixed; z-index:20; left:0; right:0; bottom:0; padding:0 0 env(safe-area-inset-bottom); gap:0; background:var(--card); border-top:1px solid var(--line); }
     .tabs a { flex:1; flex-direction:column; gap:2px; padding:9px 0 10px; font-size:.76rem; border:0; }
@@ -347,19 +344,19 @@
 
 <nav class="tabs" aria-label="Sections">
   <a href="#dash"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9H4zM10 20v-6h4v6"/></svg>Dashboard</a>
+  <a href="#ready"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18a9 9 0 1 1 16 0M12 14l4-5"/></svg>Readiness</a>
   <a href="#workouts"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h1M20 12h1M7 12h10M7 6v12M17 6v12M4 8.5v7M20 8.5v7"/></svg>Workouts</a>
   <a href="#cardio"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3 7 4-14 3 7h4"/></svg>Cardio</a>
 </nav>
 
 <main>
-<div class="col on ready" data-tab="dash">
+<div class="col ready" data-tab="ready">
   <section class="panel">
     <div class="ready-top">
       <div><div class="eyebrow">Overall readiness</div><div class="ready-pct" id="readyPct"></div></div>
       <p id="heroSub"></p>
     </div>
     <div class="bench" id="bench"></div>
-    <button type="button" class="bench-all" id="benchAll"></button>
   </section>
 </div>
 
@@ -445,7 +442,7 @@
     <div id="startBody"></div>
   </details>
 
-  <details class="panel fold" id="benchPanel">
+  <details class="panel fold">
     <summary><span class="eyebrow">Test benchmarks</span></summary>
     <div id="cards" class="grid"></div>
   </details>
@@ -795,7 +792,7 @@ function renderHero() {
   $('goalsShort').textContent = scored.length ? `${Math.round(avg * 100)}% ready · ${met}/${scored.length} met` : '';
   $('heroSub').textContent = !scored.length ? 'Log results against your goals to see your readiness.'
     : `${met} of ${scored.length} goals met${last ? ` · last logged ${niceDate(last)}` : ''}`;
-  // Goals with results first, so a phone's four are the useful ones. Tap one to log it.
+  // Goals with results first. Tap one to log it.
   const goals = data.metrics.filter(m => m.goal != null).map(m => ({ m, es: sortedEntries(m) })).sort((a, b) => !!b.es.length - !!a.es.length);
   $('bench').innerHTML = goals.map(({ m, es }) => {
     const p = progress(es, m.goal), latest = es.at(-1), met = p >= 1;
@@ -805,10 +802,7 @@ function renderHero() {
       <span class="${met ? 'met' : ''}">${met ? '✓ Goal met' : `Goal ${esc(fmt(m, m.goal))} ${esc(unitOf(m))}`}</span></button>`;
   }).join('');
   $('bench').querySelectorAll('[data-bench]').forEach(b => b.onclick = () => openLog(b.dataset.bench));
-  $('benchAll').classList.toggle('on', goals.length > 4);
-  $('benchAll').innerHTML = `<span>All ${goals.length} benchmarks</span><span aria-hidden="true">›</span>`;
 }
-$('benchAll').onclick = () => { $('benchPanel').open = true; $('benchPanel').scrollIntoView({ block: 'start' }); };
 
 function drawChart(el, m, entries, key) {
   const W = el.clientWidth || 300, H = 120, P = { l: 6, r: 6, t: 20, b: 22 };
@@ -1918,7 +1912,7 @@ function applyPlanOnce() {
 
 // ---------- tabs (narrow screens; wide ones show all three columns) ----------
 const wide = matchMedia('(min-width:1000px)');
-const TABS = ['dash', 'workouts', 'cardio'];
+const TABS = ['dash', 'ready', 'workouts', 'cardio'];
 const tabName = () => !wide.matches && TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'dash';
 function showTab() {
   const name = tabName();
